@@ -236,15 +236,33 @@ function goTitle(){
   maybeGift();
   AudioFX.crowdBase(0.02);
 }
+/* Copy the score text. Inside a game portal's frame the modern clipboard is often switched off,
+   so fall back to the old select-and-copy way before giving up. */
+function copyText(txt){
+  const oldWay = () => {
+    try{
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select(); ta.setSelectionRange(0, txt.length);
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    }catch(e){ return false; }
+  };
+  const say = ok => ok ? addToast('📋 COPIED', 'go talk trash') : addToast('COULD NOT COPY', 'this browser blocked it');
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => say(true), () => say(oldWay()));
+  else say(oldWay());
+}
 function doShare(){
   const txt = shareText();
   if(navigator.share){
-    navigator.share({ text: txt }).catch(()=>{});
-  } else if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(txt).then(
-      () => addToast('📋 COPIED', 'go talk trash'),
-      () => addToast('COPY FAILED', 'select & copy by hand'));
-  } else addToast('SHARING UNAVAILABLE', '');
+    // the share sheet can be refused outright inside a portal's frame: then copy instead. Closing the sheet is not a failure.
+    let p;
+    try{ p = navigator.share({ text: txt }); }catch(e){ copyText(txt); return; }
+    if(p && p.catch) p.catch(e => { if(!e || e.name !== 'AbortError') copyText(txt); });
+  } else copyText(txt);
 }
 for(const id of ['classicBtn','dailyBtn','shareBtn','menuBtn','lockerBtn','lockerBackBtn','ldEquipBtn']){
   $(id).addEventListener('pointerdown', e => e.stopPropagation());
