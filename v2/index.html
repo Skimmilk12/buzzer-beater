@@ -43,6 +43,14 @@
       <div id="modRow"></div>
     </div>
     <div class="cell bestCell" id="goalCell"><i id="goalFace"></i><div class="goalTxt"><label><span id="bestLabel">YOUR BEST</span><span id="bestSep"> · </span><span id="bestEl">0</span></label><span class="val"><b id="goalNow">0</b><em id="goalMid"> TO GO</em></span></div><i id="goalBar"><b id="goalFill"></b></i></div>
+    <div class="cell" id="vsBar" aria-hidden="true">
+      <div class="vsRow">
+        <span class="vsWho"><small>YOU</small><b id="vsMe">0</b></span>
+        <span class="vsWho foe"><b id="vsFoe">0</b><small id="vsName"></small><i id="vsFace"></i></span>
+      </div>
+      <i id="vsTug"><b id="vsFill"></b><u></u></i>
+      <em id="vsGap">TIED</em>
+    </div>
   </div>
 
   <div id="qBanner"><i id="qFace"></i><div id="qTop"></div><div id="qTitle"></div><div id="qSub"></div><div id="qNote"></div></div>
@@ -207,7 +215,7 @@
         <div class="duelSub" id="duelWaitMore"></div>
       </div>
       <div class="duelPanel" data-p="vs">
-        <div class="duelVs"><div class="dv"><i id="dvMe"></i><b id="dvMeName"></b></div><span>VS</span><div class="dv"><i id="dvFoe"></i><b id="dvFoeName"></b></div></div>
+        <div class="duelVs"><div class="dv"><i id="dvMe"></i><b id="dvMeName"></b></div><span>VS</span><div class="dv"><i id="dvFoe"></i><b id="dvFoeName"></b><div id="dvFoeLvl"></div></div></div>
         <div id="duelCount">3</div>
         <div class="duelSub" id="duelVsNote"></div>
       </div>

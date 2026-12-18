@@ -3,7 +3,8 @@ let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0, lastPips=
 const pipEls = $('qPips').children;
 const timeFillEl = $('timeFill'); let lastFillW = ''; let lastGhost = false, lastWarm = false, lastCoach = '';
 let lastChase = '', lastComboFill = -1, lastGoal = '', lastMods = null, lastStreakN = -1, lastHold = false;
-let lastFoeTxt = -1, goalMidDuel = false;
+let lastFoeTxt = -1, goalMidDuel = false, lastVs = '', lastVsLead = 0, hudDuel = false;
+function vsBump(el){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 function updateHUD(){
   // the number waits for the sparks flying in from the basket, then counts up to meet them
   if(scoreShown > score) scoreShown = score;
@@ -27,7 +28,30 @@ function updateHUD(){
       gc.classList.toggle('solo', !!ct.solo);
       gc.classList.toggle('rival', !!ct.rival);
       if(ct.rival) setFace($('goalFace'), ct.rival);
+      if(ct.duel){
+        setFace($('vsFace'), ct.rival); $('vsName').textContent = ct.rival.short;
+        $('vsBar').style.setProperty('--foe', ct.rival.col);
+        lastVs = ''; lastVsLead = 0;
+      }
+      if(!!ct.duel !== hudDuel){ hudDuel = !!ct.duel; $('hud').classList.toggle('duel', hudDuel); }
       lastChase = key;
+    }
+    if(ct.duel){
+      // the duel scoreboard: both scores, the gap in plain words, and a rope the leader pulls their way
+      const vk = score + '/' + ct.score, vb = $('vsBar');
+      if(vk !== lastVs){
+        const was = lastVs.split('/'), d = score - ct.score, ld = Math.sign(d);
+        $('vsMe').textContent = score; $('vsFoe').textContent = ct.score;
+        if(lastVs !== ''){ if(+was[0] !== score) vsBump($('vsMe')); if(+was[1] !== ct.score) vsBump($('vsFoe')); }
+        $('vsGap').textContent = d === 0 ? 'TIED' : d > 0 ? 'YOU LEAD BY ' + d : 'BEHIND BY ' + (-d);
+        vb.classList.toggle('ahead', d > 0); vb.classList.toggle('behind', d < 0);
+        if(ld !== lastVsLead){ if(lastVs !== ''){ vb.classList.remove('swap'); void vb.offsetWidth; vb.classList.add('swap'); } lastVsLead = ld; }
+        // the rope: level at the middle. A couple of baskets' lead moves it plainly, a runaway pulls it nearly all the way
+        const reach = Math.max(30, (score + ct.score)*0.12);
+        $('vsFill').style.width = (50 + 44*Math.tanh(d/reach)).toFixed(1) + '%';
+        lastVs = vk;
+      }
+      vb.classList.toggle('tense', clock <= 10 && clock > 0);
     }
     if(ct.duel && lastFoeTxt !== ct.score){ bestEl.textContent = ct.score; lastFoeTxt = ct.score; }
     // the goal box fills as the score closes in on the target
@@ -49,7 +73,7 @@ function updateHUD(){
       }
       lastGoal = gk;
     }
-  } else { lastChase = ''; lastGoal = ''; lastFoeTxt = -1; }
+  } else { lastChase = ''; lastGoal = ''; lastFoeTxt = -1; lastVs = ''; }
   // whole seconds until it gets tense, then tenths
   const c = tut ? 'WARM-UP' : clock >= 10 ? String(Math.floor(clock)) : (Math.floor(clock*10)/10).toFixed(1);
   if(c !== lastClockTxt){ clockEl.textContent = c; lastClockTxt = c; }
@@ -330,7 +354,7 @@ $('musicBtn').addEventListener('click', e => {
 
 /* save backup — itch's shared iframe origin has a history of localStorage
    wipes, so players get a copy-paste escape hatch */
-const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbCourts','bbLastDay','bbGift','bbLook','bbBalls','bbLife','bbDuelRec','bbDuelName','bbDuelForm'];
+const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbCourts','bbLastDay','bbGift','bbLook','bbBalls','bbLife','bbDuelRec','bbDuelName'];
 const SAVE_PREFIXES = ['bbDaily-','bbMissions-'];
 function pruneOldDays(){
   // per-day keys older than a week serve no purpose — keep storage lean

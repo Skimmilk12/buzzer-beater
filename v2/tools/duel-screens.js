@@ -35,7 +35,7 @@ const ALL = { buzzerBeaterHigh: '200', bbCoins: '140', bbPlayed: '1', bbTut: '1'
 /* a staged match against a silent opponent, 41 seconds left */
 const LIVE = `Duel.phase = 'lobby'; Duel.arm([12, 6], null, 77, 0); Duel.begin(); Duel.endAt = Duel.now() + 41000; __run(200); __clean(); `;
 /* the same against a bot that has been told to hold its fire, so the picture is the same every time */
-const BOT = `Duel.phase = 'lobby'; Duel.form = { avg: 420, n: 5, edge: 0 }; Math.random = () => 0.5; Duel.startBot(); Duel.cpu.next = 1e15;
+const BOT = `Duel.phase = 'lobby'; Duel.startBot('', 2); Duel.cpu.next = 1e15;
   Duel.startAt = Duel.now(); Duel.endAt = Duel.now() + 41000; Duel.begin(); __run(200); __clean(); `;
 const SHOTS = [
   { out: '1-title.png', save: ALL, stage: `` },
@@ -43,9 +43,14 @@ const SHOTS = [
   { out: '3-friend-code.png', save: ALL, stage: `Duel.open(); Duel.phase = 'wait'; Duel.roomCode = 'HKTW'; Duel.panel('wait'); Duel.paintWait();` },
   { out: '2b-lobby-nobody.png', save: ALL, stage: `Duel.open(); Duel.connected = () => true; Duel.online = 1; Duel.paintLobby();` },
   { out: '4-looking.png', save: ALL, stage: `Duel.open(); Duel.find(); Duel.botAt = 1e15;` },
-  { out: '4b-bot-steps-in.png', save: ALL, stage: `Duel.open(); Duel.form = { avg: 420, n: 5, edge: 0 }; Duel.find(); Duel.botAt = 0; duelFrame();`, wait: 900 },
+  { out: '4b-bot-steps-in.png', save: ALL, stage: `Duel.open(); Duel.find(); Duel.lastBot = -1; Duel.startBot('', 4);`, wait: 900 },
   { out: '5-countdown.png', save: ALL, stage: `Duel.open(); Duel.arm([12, 6], null, 77, 2500);`, wait: 800 },
-  { out: '13-bot-playing.png', save: ALL, stage: BOT + `__shot(0); Duel.foeScore = 31; duelFrame(); __run(20); __midair(0, 14);` },
+  { out: '13-bot-playing.png', save: ALL, stage: BOT + `__shot(0); Duel.foeScore = 31; Duel.foeStreak = 3; duelFrame(); __run(20);
+      { const t = Date.now(); Duel.now = () => t; Duel.shots.push({ at: t - 560, land: t + 340, make: true, pts: 6, owe: 0 }); } __midair(0, 14);` },
+  { out: '15-bot-jump.png', save: ALL, stage: BOT + `for(let i=0;i<3;i++) __shot(0); Duel.foeScore = 12; duelFrame(); __run(20); __clean();
+      { const t = Date.now(); Duel.now = () => t; Duel.shots.push({ at: t - 200, land: t + 700, make: true, pts: 6, owe: 0 }); } __run(2);` },
+  { out: '16-bot-miss.png', save: ALL, stage: BOT + `for(let i=0;i<4;i++) __shot(0); Duel.foeScore = 9; duelFrame(); __run(20); __clean();
+      { const t = Date.now(); Duel.now = () => t; Duel.shots.push({ at: t - 1080, land: t - 180, make: false, pts: 0, owe: 0, done: true }); } __run(2);` },
   { out: '14-bot-beaten.png', save: ALL, wait: 900,
     stage: BOT + `for(let i=0;i<6;i++) __shot(0); Duel.foeScore = 58; Duel.endAt = Duel.now(); Duel.cpu.next = 1e15; __run(4);` },
   { out: '6-cannot-connect.png', save: ALL, stage: `Duel.open(); Duel.panel('fail');` },

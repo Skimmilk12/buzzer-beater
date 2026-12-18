@@ -378,7 +378,16 @@ function drawSideRival(){
   const now = performance.now()/1000;
   const gx = L.SX + (LMODE === 'port' ? 132 : 210), gy = FLOOR - 4, s = 0.8;
   const beaten = side.mood === 'beaten', gone = side.mood === 'gone', laugh = side.mood === 'laugh', flinch = side.mood === 'flinch';
-  const hop = laugh ? Math.abs(Math.sin(now*13))*6 : 0;
+  // a duel: the other player is not a spectator. They face the hoop, hold a ball, and you watch every shot they take
+  const duel = !!r.duel && state === 'play' && mode === 'duel';
+  const dnow = duel ? Duel.now() : 0;
+  let shot = null;                                    // their latest shot, while it matters to the pose
+  if(duel) for(const h of Duel.shots) if(dnow >= h.at) shot = h;
+  const sk = shot ? (dnow - shot.at)/520 : 9;          // 0..1 through the jump and follow-through
+  const shooting = duel && sk < 1 && !laugh;
+  const flying = duel && Duel.shots.some(h => dnow >= h.at + (h.land - h.at)*FOE_HOLD && dnow < h.land);
+  const face = duel && !laugh ? 1 : -1;               // toward the hoop to play, toward you to gloat
+  const hop = (laugh ? Math.abs(Math.sin(now*13))*6 : 0) + (shooting ? Math.sin(Math.PI*sk)*17 : 0);
   const walk = (1 - side.a)*70;                       // steps in from the hoop side, leaves the same way
   const keep = KIT;
   ctx.save();
@@ -387,7 +396,7 @@ function drawSideRival(){
   ctx.fillStyle = 'rgba(29,18,51,0.26)';
   ctx.beginPath(); ctx.ellipse(0, 7, 22, 4.6, 0, 0, Math.PI*2); ctx.fill();
   ctx.translate(0, -hop);
-  ctx.scale(-s, s);                                   // faces the shooter
+  ctx.scale(face*s, s);                               // a rival faces the shooter; a duel opponent faces the hoop
   KIT = Object.assign({}, KIT, r.look, { shoe:'#fff3df', sole:r.col, acc: r.acc || null, pat:null });   // a rival never wears the player's gear
   try{
   const sl = (beaten || gone) ? 1 : 0;
@@ -402,7 +411,19 @@ function drawSideRival(){
   inkLine([-5, hipY + 8, -3, hipY - 3, 3, hipY - 3, 6, hipY + 9], 17, '#3a2468');
   inkLine([shX + 1, shY, hdX - 1, hdY + 8], 8, KIT.skin);
   drawHead(hdX, hdY, laugh ? 1 : 0, sl, false);
-  if(beaten || gone){                                  // hands to the head
+  if(shooting){                                        // both arms up through the release
+    inkLine([shX - 2, shY + 4, shX + 4, shY - 13, shX + 12, shY - 30], 8, KIT.skinShade);
+    inkLine([shX, shY + 4, shX + 9, shY - 14, shX + 18, shY - 32], 8, KIT.skin);
+    if(!flying && sk < 0.5) foeBallAt(shX + 17, shY - 46, 14, r.col, 1);
+  } else if(duel && flinch){                           // you took the lead: hands to the head
+    inkLine([shX, shY + 4, shX + 17, shY - 6, hdX + 10, hdY - 15], 8, KIT.skin);
+    inkLine([shX, shY + 4, shX - 14, shY - 4, hdX - 7, hdY - 16], 8, KIT.skinShade);
+  } else if(duel && !laugh){                           // waiting on the next shot, ball in both hands
+    const bob = Math.sin(now*5.2)*1.6;
+    inkLine([shX - 2, shY + 5, shX + 5, shY + 18, shX + 15, shY + 13 + bob], 8, KIT.skinShade);
+    if(!flying) foeBallAt(shX + 21, shY + 9 + bob, 14, r.col, 1);
+    inkLine([shX, shY + 5, shX + 9, shY + 19, shX + 20, shY + 15 + bob], 8, KIT.skin);
+  } else if(beaten || gone){                           // hands to the head
     inkLine([shX, shY + 4, shX + 17, shY - 6, hdX + 10, hdY - 15], 8, KIT.skin);
     inkLine([shX, shY + 4, shX - 14, shY - 4, hdX - 7, hdY - 16], 8, KIT.skinShade);
   } else if(laugh){                                    // pointing at you
@@ -413,12 +434,14 @@ function drawSideRival(){
     inkLine([shX + 11, shY + 8, shX - 9, shY + 17], 8, KIT.skin);
   }
   } finally { KIT = keep; ctx.restore(); }   // never leave the shooter wearing a rival's face
+  if(duel) drawFoeShots(dnow, gx + walk + 15, gy - 97*s - 26, r.col);
   // who it is, and the number to pass
   ctx.globalAlpha = side.a*(gone ? 0.6 : 1);
   if(r.duel){
     // the other player: their name, and their score as it climbs
+    if(duel && Duel.foeStreak >= 3) label(Duel.foeStreak + ' IN A ROW', gx + walk, gy - 100*s - 52 - hop, 11, '#ffc93c');
     label(r.short, gx + walk, gy - 100*s - 37 - hop, 12, r.col);
-    label(Duel.foeScore + ' PTS', gx + walk, gy - 100*s - 21 - hop, 13, CREAM);
+    label(Duel.shown() + ' PTS', gx + walk, gy - 100*s - 21 - hop, 13, CREAM);
   } else if(beaten || gone) label(r.short + ' ' + r.score, gx + walk, gy - 100*s - 22 - hop, 13, '#9a98ad');
   else {
     // the rival wears the goal: their name, and how many more points it takes to beat them
@@ -431,6 +454,42 @@ function drawSideRival(){
     ctx.beginPath(); ctx.moveTo(gx + walk - tw, ty); ctx.lineTo(gx + walk + tw, ty); ctx.stroke();
   }
   ctx.globalAlpha = 1;
+}
+/* the other player's ball: their colour, never mistaken for yours */
+const FOE_HOLD = 0.16;      // the first part of a shot's time is the jump, with the ball still in their hands
+function foeBallAt(x, y, rad, col, a){
+  ctx.save();
+  ctx.globalAlpha *= a;
+  // pale, with seams in their colour: nothing like the ball in your hands
+  ctx.fillStyle = CREAM; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(2.5, rad*0.24);
+  ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, rad - ctx.lineWidth/2, 0, Math.PI*2); ctx.clip();
+  ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, rad*0.26);
+  ctx.beginPath(); ctx.arc(x - rad*1.05, y, rad*1.25, -0.7, 0.7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + rad*1.05, y, rad*1.25, Math.PI - 0.7, Math.PI + 0.7); ctx.stroke();
+  ctx.restore();
+  ctx.restore();
+}
+/* every shot they have in the air, on its way to your hoop: a make drops through the net, a miss kicks off the rim */
+function drawFoeShots(dnow, x0, y0, col){
+  const R = BALL_R*0.88;
+  for(const h of Duel.shots){
+    const u = (dnow - h.at)/(h.land - h.at);
+    if(u < FOE_HOLD) continue;
+    const tx = h.make ? hoop.x : hoop.x - RIM_R + 2, ty = h.make ? hoop.ry - 3 : hoop.ry - 10;
+    const cx = (x0 + tx)/2 + 18, cy = Math.min(y0, ty) - 175;
+    const at = v => { const w = 1 - v; return [w*w*x0 + 2*w*v*cx + v*v*tx, w*w*y0 + 2*w*v*cy + v*v*ty]; };
+    if(u <= 1){
+      const v = (u - FOE_HOLD)/(1 - FOE_HOLD);
+      for(let i = 3; i >= 1; i--){ const tv = v - i*0.045; if(tv > 0){ const q = at(tv); foeBallAt(q[0], q[1], R*(1 - i*0.16), col, 0.26 - i*0.05); } }
+      const q = at(v); foeBallAt(q[0], q[1], R, col, 0.95);
+    } else {
+      const w = (dnow - h.land)/1000;
+      if(h.make){ if(w < 0.28) foeBallAt(tx, ty + 8 + 300*w, R, col, 0.95*(1 - w/0.28)); }
+      else if(w < 0.6) foeBallAt(tx - 170*w, ty - 190*w + 620*w*w, R, col, 0.95*(1 - w/0.6));
+    }
+  }
 }
 function shoe(x, y, air, far){
   ctx.save();

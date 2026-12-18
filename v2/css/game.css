@@ -706,6 +706,35 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 .dv i{ width:calc(12*var(--u)); height:calc(12*var(--u)); }
 .dv b{ font-weight:normal; font-size:calc(2.3*var(--u)); line-height:1.15; }
 .botTag{ display:inline-block; margin-left:.45em; padding:.08em .5em .02em; border-radius:99px; background:var(--ink); color:var(--cream); font-style:normal; font-size:.62em; letter-spacing:.06em; vertical-align:.18em; }
+#dvFoeLvl{ display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:calc(0.6*var(--u)); font-size:max(calc(1.5*var(--u)), 8px); line-height:1; }
+#dvFoeLvl i{ width:calc(1.5*var(--u)); height:calc(1.5*var(--u)); border-radius:50%; border:calc(0.3*var(--u)) solid var(--ink); background:transparent; }
+#dvFoeLvl i.on{ background:var(--coral); }
+.duelVs #dvFoeLvl span{ flex-basis:100%; text-align:center; font-size:max(calc(1.5*var(--u)), 8px); color:var(--ink); opacity:.7; margin-top:calc(0.3*var(--u)); }
+/* a duel's scoreboard: both scores side by side, the gap in words, and a rope the leader pulls their way */
+#vsBar{ display:none; right:calc(calc(2.8*var(--u)) + calc(7.6*var(--u)) + calc(1.6*var(--u))); top:calc(calc(2.6*var(--u)) + env(safe-area-inset-top, 0px));
+  width:calc(42*var(--u)); background:var(--ink); border-radius:calc(2.6*var(--u)); padding:calc(1*var(--u)) calc(1.6*var(--u)) calc(1.2*var(--u)); --foe:var(--coral); }
+#hud.duel #vsBar{ display:block; }
+#hud.duel #goalCell{ display:none; }
+.vsRow{ display:flex; align-items:center; justify-content:space-between; gap:calc(1*var(--u)); line-height:1; }
+.vsWho{ display:flex; align-items:center; gap:calc(0.9*var(--u)); min-width:0; }
+.vsWho small{ font-size:max(calc(1.7*var(--u)), 8px); color:var(--teal); white-space:nowrap; }
+.vsWho.foe small{ color:var(--foe); }
+.vsWho b{ font-weight:normal; font-size:calc(4.4*var(--u)); color:var(--cream); display:inline-block; }
+.vsWho b.bump{ animation:vsBump .34s cubic-bezier(.2,1.8,.4,1); }
+@keyframes vsBump{ 0%{ transform:scale(1.45) rotate(-5deg); color:var(--sun); } }
+#vsFace{ display:block; flex:none; width:calc(4.6*var(--u)); height:calc(4.6*var(--u)); border-radius:50%; border:calc(0.35*var(--u)) solid var(--cream); }
+#vsGap{ display:block; font-style:normal; font-size:max(calc(1.8*var(--u)), 8px); line-height:1; color:var(--sun); white-space:nowrap; text-align:center; margin-top:calc(0.8*var(--u)); }
+#vsBar.ahead #vsGap{ color:var(--teal); } #vsBar.behind #vsGap{ color:var(--coral); }
+#vsBar.swap #vsGap{ animation:vsBump .5s cubic-bezier(.2,1.8,.4,1); }
+#vsTug{ position:relative; display:block; height:calc(1.5*var(--u)); margin-top:calc(0.9*var(--u)); border-radius:calc(1*var(--u)); background:var(--foe); overflow:hidden; }
+#vsFill{ display:block; height:100%; width:50%; background:var(--teal); border-right:calc(0.45*var(--u)) solid var(--ink); transition:width .3s cubic-bezier(.2,1.5,.4,1); }
+#vsTug u{ position:absolute; left:50%; top:0; bottom:0; width:calc(0.4*var(--u)); margin-left:calc(-0.2*var(--u)); background:var(--cream); opacity:.85; }
+#vsBar.tense{ animation:vsTense .5s ease-in-out infinite alternate; }
+@keyframes vsTense{ to{ box-shadow:0 0 0 calc(0.7*var(--u)) #ff5d5d66; } }
+#stage.portrait #vsBar{ left:calc(2.8*var(--u)); right:calc(2.8*var(--u)); width:auto; top:calc(18.6*var(--u) + env(safe-area-inset-top, 0px)); padding:calc(0.8*var(--u)) calc(1.4*var(--u)) calc(1*var(--u)); }
+#stage.portrait.mods3 #vsBar{ top:calc(22.6*var(--u) + env(safe-area-inset-top, 0px)); }
+#stage.portrait .vsWho b{ font-size:calc(3.8*var(--u)); }
+#stage.portrait:has(#hud.duel) #toasts{ top:calc(31.6*var(--u) + env(safe-area-inset-top, 0px)); }
 #duelCount{ font-size:calc(10*var(--u)); line-height:1.05; min-height:1.05em; }
 #duelBack{ font-family:inherit; cursor:pointer; font-size:calc(2.4*var(--u)); color:var(--ink); background:var(--teal);
   border:calc(0.6*var(--u)) solid var(--ink); border-radius:calc(2.6*var(--u)); box-shadow:0 calc(0.9*var(--u)) 0 var(--ink);

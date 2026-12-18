@@ -228,7 +228,7 @@ function setCourt(id){
 /* the target shown in the HUD pill mid-run: the next score worth passing */
 let runStartBest = 0;
 function chaseTarget(){
-  if(mode === 'duel' && Duel.foeRival) return { label:Duel.foeRival.short, title:'VS ' + Duel.foeRival.short, score:Duel.foeScore, rival:Duel.foeRival, duel:true };
+  if(mode === 'duel' && Duel.foeRival) return { label:Duel.foeRival.short, title:'VS ' + Duel.foeRival.short, score:Duel.shown(), rival:Duel.foeRival, duel:true };
   // title/solo drive the goal box in the HUD: what you are trying to pass, in plain words
   if(mode === 'daily'){
     if(bestDaily > 0 && score <= bestDaily) return { label:'TODAY', title:"BEAT TODAY'S BEST", score:bestDaily, rival:null };

@@ -17,23 +17,20 @@ const DUEL_ADJ = ['SWIFT','LUCKY','SLEEPY','MIGHTY','SNEAKY','JOLLY','COSMIC','T
   'CLEVER','DIZZY','ELECTRIC','FLYING','GIANT','HUNGRY','ICY','JUMPY','KIND','LOUD','MELLOW','NIMBLE','PEPPY','QUICK','ROYAL','SUNNY'];
 const DUEL_NOUN = ['OTTER','FALCON','PANDA','TIGER','MOOSE','GECKO','WALRUS','BADGER','COBRA','DINGO','EAGLE','FERRET','GOOSE','HERON','IGUANA','JAGUAR',
   'KOALA','LLAMA','MANTIS','NEWT','OWL','PUFFIN','QUOKKA','RHINO','SLOTH','TOUCAN','URCHIN','VIPER','WOMBAT','YAK','ZEBRA','BISON'];
-const DUEL_WIN_COINS = 15, DUEL_BOT_COINS = 10;
+const DUEL_WIN_COINS = 15;
 
 /* ── BOTS ────────────────────────────────────────────────
-   A bot is always called a bot on screen. It plays shot by shot with the game's own scoring (2s and 3s, swish and
-   perfect bonuses, the streak multiplier, gold hoops, a buzzer beater at the horn), so its score climbs the way a
-   person's does. How good it is depends on who it is playing: it aims a little below that player's usual score,
-   gets sharper every time it loses and eases off when it wins. The eight names are a ladder: the better you play,
-   the further up it you are met. Bots use Math.random only, never the game's seeded rng. */
+   A bot is always called a bot on screen. There are five, from easy to the best, and which one turns up is the
+   luck of the draw (never the same one twice running). Each plays shot by shot with the game's own scoring (2s and
+   3s, swish and perfect bonuses, the streak multiplier, gold hoops, a buzzer beater at the horn), so its score
+   climbs the way a person's does. s is how good it is: 0 is a beginner, 1 hardly ever misses. A better bot pays
+   more for a win. Bots use Math.random only, never the game's seeded rng. */
 const DUEL_BOTS = [
-  { name:'RUSTY',       short:'RUSTY',    upTo:110,  col:'#c98a5c', band:'#ff8a3c' },
-  { name:'CLANK',       short:'CLANK',    upTo:170,  col:'#9fb3c8', band:'#ffc93c' },
-  { name:'BEEP BOOP',   short:'BEEP',     upTo:250,  col:'#7af0e4', band:'#2de2e6' },
-  { name:'SPROCKET',    short:'SPROCKET', upTo:350,  col:'#ffc93c', band:'#ff5d5d' },
-  { name:'DUNKTRON',    short:'DUNKTRON', upTo:470,  col:'#ff8a3c', band:'#fff3df' },
-  { name:'SWISHBOT',    short:'SWISHBOT', upTo:620,  col:'#27b7e6', band:'#ffc93c' },
-  { name:'NET-9000',    short:'NET-9000', upTo:800,  col:'#b78cff', band:'#ff4fa3' },
-  { name:'THE MACHINE', short:'MACHINE',  upTo:1e9,  col:'#ff5d5d', band:'#1d1233' },
+  { name:'RUSTY',       short:'RUSTY',    s:0.30, tag:'EASY',     coins:5,  col:'#c98a5c', band:'#ff8a3c' },   // about 115 points a game
+  { name:'BEEP BOOP',   short:'BEEP',     s:0.50, tag:'FAIR',     coins:8,  col:'#7af0e4', band:'#2de2e6' },   // about 200
+  { name:'DUNKTRON',    short:'DUNKTRON', s:0.70, tag:'GOOD',     coins:11, col:'#ff8a3c', band:'#fff3df' },   // about 350
+  { name:'SWISHBOT',    short:'SWISHBOT', s:0.85, tag:'TOUGH',    coins:15, col:'#27b7e6', band:'#ffc93c' },   // about 570
+  { name:'THE MACHINE', short:'MACHINE',  s:0.96, tag:'THE BEST', coins:20, col:'#ff5d5d', band:'#1d1233' },   // about 790
 ];
 const BOT_FLIGHT = 0.9;      // seconds a shot spends in the air: one let go before the horn can land after it
 /* everything about how a bot plays follows from one number, s: 0 is a beginner, 1 hardly ever misses */
@@ -59,25 +56,6 @@ function botShot(c, lead, buzzer){
 function botGap(c){ return c.tempo*(0.82 + 0.36*Math.random()) + (c.miss ? 0.25 : 0) + (Math.random() < 0.07 ? 0.5 + Math.random() : 0); }
 function botFirst(c){ return 0.5 + c.tempo*0.55 + Math.random()*0.5; }
 /* what a bot of each strength scores on average, found by playing it a few hundred quiet games (a few milliseconds) */
-let botTable = null;
-function botSkillFor(target){
-  if(!botTable){
-    botTable = [];
-    for(let i = 0; i <= 20; i++){
-      let sum = 0;
-      for(let g = 0; g < 160; g++){
-        const c = botMake(i/20);
-        for(let t = botFirst(c); t - BOT_FLIGHT < DUEL_SECS; t += botGap(c)) sum += botShot(c, 0, t > DUEL_SECS);
-      }
-      botTable.push(Math.max(sum/160, i ? botTable[i - 1] + 1 : 0));
-    }
-  }
-  const T = botTable;
-  if(target <= T[0]) return 0;
-  for(let i = 1; i <= 20; i++) if(target <= T[i]) return (i - 1 + (target - T[i - 1])/(T[i] - T[i - 1]))/20;
-  return 1;
-}
-
 function duelNameOf(n){ return DUEL_ADJ[n[0] % DUEL_ADJ.length] + ' ' + DUEL_NOUN[n[1] % DUEL_NOUN.length]; }
 /* an opponent is drawn with one of the rivals' faces, picked by their name so it is always the same one */
 function duelRival(n){
@@ -87,7 +65,7 @@ function duelRival(n){
 /* a bot is steel-skinned and wears a visor, so it never passes for a person */
 function botRival(i){
   const b = DUEL_BOTS[i];
-  return { id:'bot-' + i, duel:true, bot:true, col: b.col, score: 0, name: b.name, short: b.short, acc:['shades'],
+  return { id:'bot-' + i, duel:true, bot:true, lvl: i + 1, tag: b.tag, coins: b.coins, col: b.col, score: 0, name: b.name, short: b.short, acc:['shades'],
     look:{ skin:'#c9d3e6', skinShade:'#9aa7c2', hair:'#5d6a8a', style:'buzz', band: b.band } };
 }
 
@@ -97,13 +75,13 @@ const Duel = {
   me: [0, 0], online: 0, pending: null, waitSince: 0, roomCode: '',
   foe: null, foeRival: null, cpu: null, seed: 1,
   startAt: 0, endAt: 0, countTxt: '',
-  foeScore: 0, foeSeen: 0, foeStreak: 0, lead: 0, leadSaidAt: 0,
+  foeScore: 0, foeStreak: 0, lead: 0, leadSaidAt: 0, saidTen: false, beatAt: 0,
+  shots: [],                       // the other side's shots in the air on this screen: { at, land, make, pts, owe }
   sentScore: -1, sentStreak: -1,
   result: null, final: null, verdict: '', settled: false, dropped: false, foeGone: false, wantAgain: false, foeWants: false,
   waitTimer: 0, reopen: null, bonus: 0,
   rec: { w:0, l:0, d:0, run:0 },
-  form: { avg:0, n:0, edge:0 },    // how this player usually scores in a duel, and how hard the bots are leaning on them
-  botAt: 0, quick: false, away: false, awayMs: 0, hidAt: 0, readyAt: 0,
+  botAt: 0, quick: false, away: false, readyAt: 0, lastBot: -1,
   now(){ return Date.now(); },      // the wall clock: it keeps going while a phone sleeps
   seen(){ return document.visibilityState !== 'hidden'; },
   /* every request to the server carries a fresh number, so an answer to an older request can be told apart */
@@ -120,21 +98,13 @@ const Duel = {
       const r = JSON.parse(localStorage.getItem('bbDuelRec') || 'null');
       if(r && typeof r === 'object') for(const k of ['w','l','d','run']) if(Number.isFinite(r[k])) this.rec[k] = Math.max(0, r[k] | 0);
     }catch(e){}
-    try{
-      const f = JSON.parse(localStorage.getItem('bbDuelForm') || 'null');
-      if(f && typeof f === 'object'){
-        if(Number.isFinite(f.avg)) this.form.avg = clamp(f.avg, 0, 5000);
-        if(Number.isFinite(f.n)) this.form.n = Math.max(0, f.n | 0);
-        if(Number.isFinite(f.edge)) this.form.edge = clamp(f.edge | 0, -4, 5);
-      }
-    }catch(e){}
   },
   reroll(quiet){
     this.me = [(Math.random()*DUEL_ADJ.length) | 0, (Math.random()*DUEL_NOUN.length) | 0];
     try{ localStorage.setItem('bbDuelName', this.me.join(',')); }catch(e){}
     if(!quiet){ this.send({ t:'hello', n: this.me }); this.paintMe(); }
   },
-  saveRec(){ try{ localStorage.setItem('bbDuelRec', JSON.stringify(this.rec)); localStorage.setItem('bbDuelForm', JSON.stringify(this.form)); }catch(e){} },
+  saveRec(){ try{ localStorage.setItem('bbDuelRec', JSON.stringify(this.rec)); }catch(e){} },
 
   /* ── the connection ── */
   connected(){ return !!this.ws && this.ws.readyState === 1; },
@@ -240,7 +210,14 @@ const Duel = {
         break;
       case 'foe':
         if(this.phase === 'live' || this.phase === 'over'){
-          this.foeScore = Math.max(this.foeScore, m.s | 0); this.foeStreak = m.k | 0;
+          const s2 = Math.max(this.foeScore, m.s | 0), k2 = m.k | 0, gain = s2 - this.foeScore;
+          if(this.phase === 'live' && state === 'play'){
+            // their basket (or a miss that ended a run) is played out on this court: the points show when the ball drops
+            const t = this.now();
+            if(gain > 0) this.shots.push({ at: t, land: t + 600, make: true, pts: gain, owe: gain });
+            else if(k2 === 0 && this.foeStreak > 0) this.shots.push({ at: t, land: t + 600, make: false, pts: 0, owe: 0 });
+          }
+          this.foeScore = s2; this.foeStreak = k2;
           if(this.phase === 'over' && !this.settled) this.paintOver();
         }
         break;
@@ -355,7 +332,14 @@ const Duel = {
     setFace($('dvFoe'), this.foeRival);
     $('dvMeName').textContent = duelNameOf(this.me);
     $('dvFoeName').textContent = this.foeRival.name;
-    if(this.foeRival.bot){ const tag = document.createElement('em'); tag.className = 'botTag'; tag.textContent = 'BOT'; $('dvFoeName').appendChild(tag); }
+    const f = this.foeRival, lv = $('dvFoeLvl');
+    lv.innerHTML = ''; lv.style.display = f.bot ? '' : 'none';
+    if(f.bot){
+      const tag = document.createElement('em'); tag.className = 'botTag'; tag.textContent = 'BOT'; $('dvFoeName').appendChild(tag);
+      // how good this one is, at a glance: five pips and a word, and what beating it pays
+      for(let i = 1; i <= DUEL_BOTS.length; i++){ const pip = document.createElement('i'); if(i <= f.lvl) pip.className = 'on'; lv.appendChild(pip); }
+      const w = document.createElement('span'); w.textContent = f.tag + ' · WIN +' + f.coins; lv.appendChild(w);
+    }
     $('duelCount').textContent = 'GET READY'; $('duelVsNote').textContent = '';
     this.panel('vs');
     $('overOverlay').classList.add('hidden');      // a rematch starts from the result screen
@@ -366,26 +350,28 @@ const Duel = {
     clearTimeout(this.waitTimer);
     this.cpu = cpu; this.foe = n; this.foeRival = cpu ? botRival(cpu.bot) : duelRival(n); this.seed = seed;
     this.startAt = this.now() + inMs; this.endAt = this.startAt + DUEL_SECS*1000;
-    this.foeScore = 0; this.foeSeen = 0; this.foeStreak = 0; this.lead = 0; this.leadSaidAt = 0;
+    this.foeScore = 0; this.foeStreak = 0; this.lead = 0; this.leadSaidAt = 0; this.saidTen = false; this.beatAt = 0; this.shots = [];
     this.sentScore = -1; this.sentStreak = -1;
     this.result = null; this.final = null; this.verdict = ''; this.settled = false; this.dropped = false;
-    this.foeGone = false; this.wantAgain = false; this.foeWants = false; this.bonus = 0; this.awayMs = 0; this.hidAt = 0;
+    this.foeGone = false; this.wantAgain = false; this.foeWants = false; this.bonus = 0;
     this.phase = 'countdown'; this.countTxt = ''; this.joining = false;
     this.showVs();
   },
-  /* the score a bot should aim for against this player: a little under what they usually get, nudged by how the
-     last few bot games went, and never exactly the same twice */
-  botTarget(){
-    const f = this.form;
-    const usual = f.n ? f.avg : best > 0 ? clamp(best*0.7, 55, 450) : 55;      // a first-timer meets a gentle one
-    return clamp(usual*0.9*Math.pow(1.09, f.edge)*(0.88 + 0.24*Math.random()), 45, 1100);
-  },
-  /* no player turned up (or the server could not be reached): a bot takes the game */
-  startBot(why){
+  /* no player turned up (or the server could not be reached): a bot takes the game. Which of the five is the luck
+     of the draw, but never the one just played. (pick is for tests.) */
+  startBot(why, pick){
     if(!this.cpu && this.phase !== 'lobby' && this.phase !== 'off'){ this.bump(); this.send({ t:'leave' }); }   // stop looking, or step away from a finished match
     this.pending = null;
-    const T = this.botTarget(), c = botMake(botSkillFor(T));
-    c.bot = DUEL_BOTS.findIndex(b => T <= b.upTo);
+    let i = pick;
+    if(!(i >= 0 && i < DUEL_BOTS.length)){
+      const n = DUEL_BOTS.length, last = this.lastBot;
+      if(last >= 0 && last < n){ i = Math.floor(Math.random()*(n - 1)); if(i >= last) i++; }
+      else i = Math.floor(Math.random()*n);
+      i = clamp(i, 0, n - 1);
+    }
+    this.lastBot = i;
+    const c = botMake(DUEL_BOTS[i].s);
+    c.bot = i; c.pend = null;
     c.note = why || 'No other player was looking, so a bot stepped in.';
     this.arm([0, 0], c, ((Math.random()*2**31) | 0) || 1, 3500);
     c.next = this.startAt + botFirst(c)*1000;
@@ -399,14 +385,22 @@ const Duel = {
   /* the bot's shots that have landed by now. c.next is when its next one comes down; a shot let go before the horn
      still counts, and if it drops it is a buzzer beater, as it would be for a player */
   botInAir(){ const c = this.cpu; return !!c && c.next - BOT_FLIGHT*1000 < this.endAt; },
+  botRoll(){
+    const c = this.cpu;
+    const pts = botShot(c, (this.foeScore - score)/Math.max(150, score, this.foeScore), c.next > this.endAt);
+    return { pts, streak: c.streak };
+  },
   cpuStep(now){
     const c = this.cpu;
     while(c && now >= c.next && this.botInAir()){
-      this.foeScore += botShot(c, (this.foeScore - score)/Math.max(150, score, this.foeScore), c.next > this.endAt);
-      this.foeStreak = c.streak;
+      const p = c.pend || this.botRoll();      // already decided when the ball left its hands, unless no frame saw that
+      c.pend = null;
+      this.foeScore += p.pts; this.foeStreak = p.streak;
       c.next += botGap(c)*1000;
     }
   },
+  /* the other side's score as this screen shows it: a basket counts when its ball drops through the net */
+  shown(){ let s = this.foeScore; for(const h of this.shots) s -= h.owe; return Math.max(0, s); },
 
   /* ── the game is over on this side ── */
   finish(){
@@ -438,23 +432,16 @@ const Duel = {
   settle(r){
     if(this.settled) return;
     this.settled = true; clearTimeout(this.waitTimer);
-    this.final = r; this.foeScore = r.foe;
+    this.final = r; this.foeScore = r.foe; this.shots = [];
     const v = r.why === 'left' ? 'win' : r.why === 'quit' ? 'quit' : r.why === 'lost' ? 'lost'
       : r.you > r.foe ? 'win' : r.you < r.foe ? 'lose' : 'draw';
     this.verdict = v;
     if(v !== 'lost'){
       // every finished duel counts toward the record, against a person or a bot
       if(v === 'win'){ this.rec.w++; this.rec.run++; } else if(v === 'draw'){ this.rec.d++; } else { this.rec.l++; this.rec.run = 0; }
-      if(v === 'win' || v === 'lose' || v === 'draw'){
-        // a full game played: remember how this player scores, and lean the bots harder or softer
-        const f = this.form;
-        const there = this.awayMs < 15000;      // a game mostly spent in another app says nothing about how they play
-        if(r.why !== 'left' && there){ f.avg = f.n ? f.avg*0.65 + r.you*0.35 : r.you; f.n++; }
-        if(this.cpu && there) f.edge = clamp(f.edge + (v === 'win' ? 1 : v === 'lose' ? -1 : 0), -4, 5);
-      }
       this.saveRec();
     }
-    this.bonus = v === 'win' ? (this.cpu ? DUEL_BOT_COINS : DUEL_WIN_COINS) : 0;
+    this.bonus = v === 'win' ? (this.cpu ? DUEL_BOTS[this.cpu.bot].coins : DUEL_WIN_COINS) : 0;
     if(this.bonus){ addCoins(this.bonus); saveMeta(); }
     if(v === 'win' && state === 'over'){
       spawnParts(90, W/2, H*0.4, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ffd23f'],
@@ -482,7 +469,7 @@ const Duel = {
     const r = this.rec;
     $('duelNote').textContent = !this.settled ? ''
       : this.cpu && v === 'quit' ? 'YOUR RECORD · ' + r.w + ' WON · ' + r.l + ' LOST'
-      : this.cpu ? 'YOUR RECORD · ' + r.w + ' WON · ' + r.l + ' LOST' + (r.run >= 2 ? ' · ' + r.run + ' WINS IN A ROW' : v === 'win' ? ' · THE NEXT BOT IS TOUGHER' : '')
+      : this.cpu ? 'YOUR RECORD · ' + r.w + ' WON · ' + r.l + ' LOST' + (r.run >= 2 ? ' · ' + r.run + ' WINS IN A ROW' : '')
       : this.foeGone && !ended ? who + ' HAS LEFT'
       : this.wantAgain ? 'REMATCH ASKED · WAITING FOR ' + who + ' TO SAY YES'
       : this.foeWants ? who + ' WANTS A REMATCH'
@@ -549,22 +536,48 @@ function duelFrame(){
     D.send({ t:'score', s: score, k: streak });
   }
   if(state !== 'play') return;
-  // their basket lands on your court as a number over their head
-  if(D.foeScore !== D.foeSeen){
-    const gain = D.foeScore - D.foeSeen; D.foeSeen = D.foeScore;
-    if(gain > 0 && side.r === D.foeRival){
-      popup('+' + gain, L.SX + (LMODE === 'port' ? 132 : 210), FLOOR - 150, D.foeRival.col, 22);
-      sideReact('laugh', 0.5);
-    }
+  const c = D.cpu, f = D.foeRival;
+  // a bot's shot is decided as it leaves its hands, so the ball you watch tells the truth about where it is going
+  if(c && !c.pend && now >= c.next - BOT_FLIGHT*1000 && now < c.next && D.botInAir()){
+    c.pend = D.botRoll();
+    D.shots.push({ at: c.next - BOT_FLIGHT*1000, land: c.next, make: c.pend.pts > 0, pts: c.pend.pts, owe: 0 });
   }
-  // say it once when the lead changes hands
-  const lead = Math.sign(score - D.foeScore);
+  // their shots come down on your hoop
+  for(const h of D.shots){
+    if(h.done || now < h.land) continue;
+    h.done = true; h.owe = 0;
+    const snd = AudioFX.ctx && !AudioFX.muted;
+    if(h.make){
+      popup(f.short + ' +' + h.pts, hoop.x - 70, hoop.ry + 62, f.col, h.pts >= 10 ? 24 : 19);
+      netSway = Math.max(netSway, 0.8); netSnapAmt = Math.max(netSnapAmt, 0.6);
+      if(snd){ AudioFX.beep(520, 0.09, 'triangle', 0.05, -200); AudioFX.beep(260, 0.12, 'sine', 0.05, -60); }
+    } else if(snd) AudioFX.beep(170, 0.05, 'square', 0.03, -30);
+  }
+  if(D.shots.length && now - D.shots[0].land > 700) D.shots.shift();
+  // say it once when the lead changes hands, and let them rub it in (or wince)
+  const foeNow = D.shown(), lead = Math.sign(score - foeNow);
   if(lead !== D.lead){
     if(lead !== 0 && now - D.leadSaidAt > 3500 && clock > 0){
       D.leadSaidAt = now;
-      popup(lead > 0 ? 'YOU TAKE THE LEAD' : D.foeRival.short + ' TAKES THE LEAD', W/2, H*0.27, lead > 0 ? '#2de2e6' : '#ff5d5d', LMODE === 'port' ? 20 : 26, true);
+      popup(lead > 0 ? 'YOU TAKE THE LEAD' : f.short + ' TAKES THE LEAD', W/2, H*0.27, lead > 0 ? '#2de2e6' : '#ff5d5d', LMODE === 'port' ? 20 : 26, true);
+      sideReact(lead > 0 ? 'flinch' : 'laugh', 1.2);
+      if(AudioFX.ctx && !AudioFX.muted){
+        if(lead > 0){ AudioFX.beep(520, 0.09, 'square', 0.05); AudioFX.beep(780, 0.16, 'square', 0.05, 120); }
+        else { AudioFX.beep(330, 0.1, 'sawtooth', 0.045); AudioFX.beep(220, 0.22, 'sawtooth', 0.045, -60); }
+      }
     }
     D.lead = lead;
+  }
+  // ten seconds left: say where the game stands, and in a close one let the seconds thump
+  const left = D.clockLeft(), gap = score - foeNow;
+  if(left <= 10 && left > 0){
+    if(!D.saidTen && left > 8){
+      popup(gap > 0 ? '10 SECONDS · YOU LEAD BY ' + gap : gap < 0 ? '10 SECONDS · ' + (-gap) + ' BEHIND' : '10 SECONDS · ALL TIED',
+        W/2, H*0.33, gap > 0 ? '#2de2e6' : gap < 0 ? '#ff5d5d' : '#ffc93c', LMODE === 'port' ? 17 : 24, true);
+    }
+    D.saidTen = true;
+    const sec = Math.ceil(left);
+    if(sec !== D.beatAt){ D.beatAt = sec; if(Math.abs(gap) <= 45 && AudioFX.ctx && !AudioFX.muted) AudioFX.thump(0.2); }
   }
 }
 
@@ -574,9 +587,6 @@ document.addEventListener('visibilitychange', () => {
   if(D.phase === 'wait' && D.via === 'find'){
     if(hidden){ D.away = true; D.bump(); D.send({ t:'cancel' }); D.pending = null; }
     else if(D.away){ D.away = false; if(D.now() < D.botAt) D.ask({ t:'find' }); }      // back in time: look again
-  }
-  if(D.cpu && D.phase === 'live'){
-    if(hidden) D.hidAt = D.now(); else if(D.hidAt){ D.awayMs += D.now() - D.hidAt; D.hidAt = 0; }
   }
 });
 
