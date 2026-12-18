@@ -51,13 +51,16 @@ function write(name, out){
   console.log('built dist/' + name + '/index.html  (' + Math.round(out.length/1024) + ' KB)');
 }
 
-// itch.io: keep the share link, drop the manifest
-write('v2-itch', html.replace(manifest + '\r\n', '').replace(manifest + '\n', ''));
+const shareLine = "const SHARE_URL = 'https://skimmilk12.github.io/buzzer-beater/';";
+must(html, shareLine, 'share link line');
+
+// itch.io: a shared score sends friends to the itch page they can play it on; drop the manifest
+const itchShare = "const SHARE_URL = 'https://skimmilk12.itch.io/buzzer-beater';";
+write('v2-itch', html.replace(manifest + '\r\n', '').replace(manifest + '\n', '').replace(shareLine, itchShare));
+checks.push('itch build shares the itch page link');
 
 // CrazyGames: their SDK instead of the manifest, and no links that leave the portal
 const sdk = '<script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>';
-const shareLine = "const SHARE_URL = 'https://skimmilk12.github.io/buzzer-beater/';";
-must(html, shareLine, 'share link line');
 write('v2-crazygames', html.replace(manifest, sdk).replace(shareLine, "const SHARE_URL = '';"));
 
 checks.forEach(c => console.log('  ok: ' + c));
