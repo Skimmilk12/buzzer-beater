@@ -546,16 +546,14 @@ function resize(){
    at any moment (rotating, the browser's address bar sliding away) without touching a run. */
 let SKYPAD = 0;
 function setSkyPad(){
-  let pad = 0;
-  if(LMODE === 'port'){
-    const want = Math.round(W * window.innerHeight / Math.max(1, window.innerWidth)) - H;
-    pad = Math.max(0, Math.min(300, want));
-  }
+  // tall phones get up to 300 units of sky; 16:10, 3:2 and 4:3 screens held sideways get up to 180
+  const want = Math.round(W * window.innerHeight / Math.max(1, window.innerWidth)) - H;
+  const pad = Math.max(0, Math.min(LMODE === 'port' ? 300 : 180, want));
   SKYPAD = pad;
   const vh = H + pad;
   // sized from the visible height in pixels, so a phone browser's address bar never hides the floor
-  stage.style.width = LMODE === 'port' ? 'min(100vw, ' + Math.ceil(window.innerHeight * W / vh) + 'px)' : L.widthCss;
-  stage.style.aspectRatio = LMODE === 'port' ? W + ' / ' + vh : L.aspect;
+  stage.style.width = 'min(100vw, ' + Math.ceil(window.innerHeight * W / vh) + 'px)';
+  stage.style.aspectRatio = W + ' / ' + vh;
 }
 function pickLayoutMode(){ return window.innerHeight > window.innerWidth ? 'port' : 'land'; }
 function applyLayout(mode){

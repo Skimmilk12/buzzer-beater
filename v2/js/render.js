@@ -615,6 +615,7 @@ function drawTrajectoryPreview(){
 const POP_COL = { '#ffb000':'#ffc93c', '#ff2e63':'#ff5d5d', '#ffe9d6':'#fff3df', '#ff8c42':'#ff9a4a', '#ffd23f':'#ffc93c' };
 
 /* frame --------------------------------------------------- */
+let skyStars = null;                // looks only: stars for the extra sky, built on first use
 function draw(){
   const nowMs = performance.now();
   const rdt = Math.min(0.05, (nowMs - (lastDrawAt || nowMs))/1000);
@@ -649,6 +650,16 @@ function draw(){
   ctx.drawImage(bgLayers[0], 0, 0, W, H);
   // tall phones: the sky's top edge carries on upward to fill the extra height
   if(SKYPAD > 0) ctx.drawImage(bgLayers[0], 0, 0, bgLayers[0].width, 1, -40, -SKYPAD - 40, W + 80, SKYPAD + 41);
+  if(SKYPAD > 0 && bgStars){           // a night sky keeps its stars up there
+    ctx.fillStyle = '#fff3df';
+    if(!skyStars){ const R = mulberry32(12); skyStars = []; for(let i=0;i<90;i++) skyStars.push([R(), R(), R() < 0.18 ? 2.2 : 1.3, 0.25 + R()*0.6]); }
+    for(const st of skyStars){
+      const sy = -st[1]*300;
+      if(sy < -SKYPAD) continue;
+      ctx.globalAlpha = st[3]; ctx.fillRect(st[0]*W, sy, st[2], st[2]);
+    }
+    ctx.globalAlpha = 1;
+  }
   // hot-streak sky tint, behind all gameplay
   if(skyTintA > 0.005){
     if(!skyTintGrad){

@@ -27,13 +27,15 @@ function halftone(b, cx, cy, r0, reach, col, aMax){
       const d = Math.hypot(gx - cx, gy - cy);
       if(d < r0 + 6 || d > reach) continue;
       const k = 1 - (d - r0)/(reach - r0);
-      b.globalAlpha = aMax*(0.25 + 0.75*k);
+      b.globalAlpha = aMax*(0.25 + 0.75*k)*clamp(gy/70, 0, 1);   // fades out toward the top edge, so extra sky above joins cleanly
       b.beginPath(); b.arc(gx, gy, 0.8 + 4.6*k*k, 0, Math.PI*2); b.fill();
     }
   }
   b.globalAlpha = 1;
 }
+let bgStars = false;                // the current backdrop has a starry sky (the renderer carries it into extra sky)
 function nightStars(b, n){
+  bgStars = true;
   const R = mulberry32(11);
   b.fillStyle = '#fff3df';
   for(let i=0;i<n;i++){

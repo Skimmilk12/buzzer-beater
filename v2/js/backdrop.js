@@ -23,6 +23,7 @@ let celebT = 0, slumpT = 0, poseC = 0, lastDrawAt = 0;
 let paintedCourt = '';
 
 function paintBackdrop(){
+  bgStars = false;
   const base = scaleF || 1;
   bgPaintedScale = base;
   paintedCourt = court;
@@ -80,7 +81,7 @@ function paintSky(b, night){
       const d = Math.hypot(gx - sunX, gy - sunY);
       if(d < sunR + 6 || d > reach) continue;
       const k = 1 - (d - sunR)/(reach - sunR);
-      b.globalAlpha = 0.10 + 0.34*k;
+      b.globalAlpha = (0.10 + 0.34*k)*clamp(gy/70, 0, 1);   // fades out toward the top edge
       b.beginPath(); b.arc(gx, gy, 0.8 + 4.6*k*k, 0, Math.PI*2); b.fill();
     }
   }

@@ -29,7 +29,7 @@ button{ font-family:inherit; }
   cursor:pointer;
 }
 /* --u is the one size unit: a phone held upright gets everything ~45% bigger */
-#stage{ --u:1cqmin; }
+#stage{ --u:0.5625cqw; }   /* the same as 1cqmin at 16:9, and it stays put when the stage grows taller */
 #stage.portrait{ --u:1.45cqmin; }
 canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 

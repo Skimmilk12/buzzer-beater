@@ -54,7 +54,7 @@ async function main(){
     let p = loaded(); await send('Page.navigate', { url: GAME }); await p;
     await sleep(1200);
     console.log('390x844 ', await q(M));
-    for(const [w, h] of [[360, 640], [412, 915], [600, 800], [360, 740], [430, 932], [844, 390], [390, 844]]){
+    for(const [w, h] of [[360, 640], [412, 915], [600, 800], [360, 740], [430, 932], [844, 390], [1280, 800], [1024, 768], [1500, 1000], [1366, 768], [1100, 1000], [390, 844]]){
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
       await sleep(700);
       console.log(w + 'x' + h + ' ', await q(M));
