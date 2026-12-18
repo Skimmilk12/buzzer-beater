@@ -156,8 +156,8 @@ window.addEventListener('pointercancel', () => { charging = false; chargeSrc = n
 window.addEventListener('contextmenu', e => e.preventDefault());
 
 window.addEventListener('keydown', e => {
-  // typing in the save box (or any input) must never trigger hotkeys
-  if(e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) return;
+  // typing in the save box (or any input) must never trigger hotkeys; Escape still closes the card
+  if(e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') && e.code !== 'Escape') return;
   if(e.code === 'Space'){
     e.preventDefault();
     if(!e.repeat) press('key');
@@ -178,6 +178,8 @@ window.addEventListener('keydown', e => {
     else if(!$('rivalsOverlay').classList.contains('hidden')) closeRivals();
     else if(!$('lockerOverlay').classList.contains('hidden')) closeLocker();
     else if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(false);
+    else if(!$('saveOverlay').classList.contains('hidden')) $('closeSaveBtn').click();
+    else if(!$('giftOverlay').classList.contains('hidden')) $('giftBtn').click();   // the gift is theirs either way
     else if(!modalOpen() && (state === 'play' || state === 'pause') && !document.fullscreenElement && !document.webkitFullscreenElement) togglePause();
   } else if(e.code === 'KeyR' && state === 'over'){
     if(!modalOpen() &&
