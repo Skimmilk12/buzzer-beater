@@ -120,6 +120,16 @@
   .cell.clockCell.low .val{ animation:ledBlink .5s steps(2) infinite; }
   @keyframes ledBlink{ 50%{ opacity:.45; } }
   .cell .val.streakHot{ color:var(--hot); text-shadow:0 0 1.6cqw #ff2e6388; }
+  /* quarter progress: six pips under the clock, one lights per make */
+  #qPips{ display:flex; justify-content:center; gap:0.5cqw; margin-top:0.5cqh; }
+  #qPips i{
+    width:0.9cqw; height:0.9cqw; border-radius:50%; background:#ffffff1c;
+    transition:background .2s, box-shadow .2s;
+  }
+  #qPips i.on{ background:var(--teal); box-shadow:0 0 0.8cqw #2de2e6aa; }
+  /* the clock flashes teal whenever a make puts time back on it */
+  .cell.clockCell.gain{ animation:clockGain .7s ease-out; }
+  @keyframes clockGain{ 0%{ border-color:var(--teal); box-shadow:0 0 2.6cqw #2de2e6cc, inset 0 1px 0 #ffffff14; } }
 
   /* ── overlays ─────────────────────────────────────── */
   .overlay{
@@ -327,6 +337,12 @@
   /* game over extras */
   #soClose{ font-size:2cqh; color:var(--hot); letter-spacing:0.2cqw; text-shadow:0 0 1.2cqw #ff2e6355; }
   #soClose:empty{ display:none; }
+  /* early-exit coaching: only shown when a run ends inside the 1st quarter */
+  #overTip{ font-size:1.9cqh; color:var(--cream); letter-spacing:0.15cqw; max-width:80cqw; }
+  #overTip b{ color:var(--teal); font-weight:normal; }
+  #overTip:empty{ display:none; }
+  .pauseWhy{ font-size:2cqh; color:var(--cream); opacity:.8; letter-spacing:0.15cqw; }
+  .pauseWhy:empty{ display:none; }
   #gradeLine{ font-size:3.2cqh; color:var(--teal); letter-spacing:0.3cqw; text-shadow:0 0 1.6cqw #2de2e655; }
   .btnRow{ display:flex; gap:1.2cqw; align-items:center; }
   #shareBtn, #menuBtn{
@@ -379,6 +395,10 @@
   #stage.portrait .cell .val{ font-size:2.4cqh; }
   #stage.portrait .cell.clockCell{ min-width:22cqw; }
   #stage.portrait .cell.clockCell .val{ font-size:3.1cqh; }
+  #stage.portrait #qPips{ gap:1.1cqw; margin-top:0.3cqh; }
+  #stage.portrait #qPips i{ width:1.5cqw; height:1.5cqw; }
+  #stage.portrait #overTip{ font-size:1.3cqh; }
+  #stage.portrait .pauseWhy{ font-size:1.4cqh; }
   #stage.portrait #hud{ top:0.9cqh; gap:1.2cqw; }
   #stage.portrait #muteBtn, #stage.portrait #musicBtn,
   #stage.portrait #saveBtn, #stage.portrait #fsBtn{
@@ -455,7 +475,7 @@
 
   <div id="hud">
     <div class="cell"><label>SCORE</label><span class="val" id="scoreEl">0</span></div>
-    <div class="cell clockCell" id="clockCell"><label id="clockLabel">SHOT CLOCK</label><span class="val" id="clockEl">24.0</span></div>
+    <div class="cell clockCell" id="clockCell"><label id="clockLabel">SHOT CLOCK · Q1</label><span class="val" id="clockEl">24.0</span><div id="qPips"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="cell"><label>STREAK</label><span class="val" id="streakEl">×1</span></div>
     <div class="cell"><label id="bestLabel">BEST</label><span class="val" id="bestEl">0</span></div>
   </div>
@@ -495,7 +515,7 @@
       <div id="missionHead">⭐ MISSIONS <span id="missionCount"></span><span id="starCount"></span></div>
       <div id="missionList"></div>
     </div>
-    <div class="howto"><span class="k">HOLD</span> to charge · <span class="k">RELEASE</span> to shoot · catch the <b>teal band</b> to <b>SWISH</b></div>
+    <div class="howto"><span class="k">HOLD</span> to charge · <span class="k">RELEASE</span> to shoot · catch the <b>teal band</b> to <b>SWISH</b><br>every make <b>adds time</b> · 6 makes starts a <b>new quarter</b></div>
     <div class="cta" id="firstCta" style="display:none">— TAP ANYWHERE TO PLAY —</div>
   </div>
 
@@ -520,6 +540,7 @@
       <span id="newRecord" style="display:none">★ NEW SEASON HIGH ★</span>
       <span id="soClose"></span>
     </div>
+    <div id="overTip"></div>
     <button id="againBtn">RUN IT BACK</button>
     <div id="statLine">
       <span><b id="stFg">0/0</b> FG</span><i>·</i>
@@ -536,6 +557,7 @@
 
   <div class="overlay hidden" id="pauseOverlay">
     <div class="pauseTxt">TIMEOUT</div>
+    <div class="pauseWhy" id="pauseWhy"></div>
     <div class="cta">— CLICK TO RESUME —</div>
   </div>
 </div>
@@ -549,6 +571,7 @@
 
 const GRAV = 1700, BALL_R = 13, RIM_R = 24;
 const START_CLOCK = 24, MAX_CLOCK = 35;
+const MAKES_PER_Q = 6;   // makes needed to advance a quarter (HUD pips + coaching text read this too)
 
 /* Two world layouts sharing one physics/logic core.
    Landscape: the desktop rooftop. Portrait: one-handed phone court —
@@ -1835,6 +1858,11 @@ function endGame(){
       (!isRecord && gap === 0 && chasing > 0) ? 'TIED YOUR BEST'
     : (!isRecord && gap > 0 && gap <= 15) ? 'SO CLOSE — ' + gap + ' OFF YOUR BEST'
     : '';
+  // a run that dies in the 1st quarter gets one line of coaching: why it ended, how to go further
+  const toQ2 = MAKES_PER_Q - makes;
+  $('overTip').innerHTML = toQ2 <= 0 ? ''
+    : makes === 0 ? 'CATCH THE <b>TEAL BAND</b> FOR A SURE SWISH · EVERY MAKE <b>ADDS TIME</b>'
+    : 'EVERY MAKE <b>ADDS TIME</b> · ' + toQ2 + ' MORE ' + (toQ2 === 1 ? 'MAKE' : 'MAKES') + ' TO REACH THE <b>2ND QUARTER</b>';
   const [g, name] = gradeFor(score);
   $('gradeLine').textContent = g + ' · ' + name;
   $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY — ' + dailyLabel() : 'FINAL';
@@ -1932,6 +1960,8 @@ function resolveShot(made, swish, bank, tg, b){
     if(deep) threes++;
     score += pts;
     clock = Math.min(MAX_CLOCK, clock + tBonus);
+    // tie the "+Ns" pop to the clock itself: restart the teal flash on the HUD cell
+    clockCell.classList.remove('gain'); void clockCell.offsetWidth; clockCell.classList.add('gain');
     hornDone = false;   // time is back on the clock — re-arm the horn
     // crossing your own record mid-run is a moment — mark it once
     const chasing = mode === 'daily' ? bestDaily : best;
@@ -1996,7 +2026,7 @@ function resolveShot(made, swish, bank, tg, b){
       }
     }
     checkBadges(false);
-    const nq = Math.floor(makes/6) + 1;
+    const nq = Math.floor(makes/MAKES_PER_Q) + 1;
     if(nq !== quarter){ quarter = nq; startQuarter(); }
     moveHoop();
     bbAttempt = false; slowmoTarget = 1;
@@ -2762,7 +2792,8 @@ function draw(){
 }
 
 /* ── HUD ───────────────────────────────────────────────── */
-let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0;
+let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0, lastPips=-1;
+const pipEls = $('qPips').children;
 function updateHUD(){
   const s = String(score);
   if(s !== lastScoreTxt){ scoreEl.textContent = s; lastScoreTxt = s; }
@@ -2770,8 +2801,13 @@ function updateHUD(){
   if(c !== lastClockTxt){ clockEl.textContent = c; lastClockTxt = c; }
   clockCell.classList.toggle('low', state==='play' && clock <= 5 && clock > 0);
   if(quarter !== lastQuarter){
-    $('clockLabel').textContent = quarter > 1 ? 'SHOT CLOCK · Q' + quarter : 'SHOT CLOCK';
+    $('clockLabel').textContent = 'SHOT CLOCK · Q' + quarter;
     lastQuarter = quarter;
+  }
+  const pipN = makes % MAKES_PER_Q;   // makes banked toward the next quarter
+  if(pipN !== lastPips){
+    for(let i=0;i<pipEls.length;i++) pipEls[i].classList.toggle('on', i < pipN);
+    lastPips = pipN;
   }
   const mult = multFor(streak);
   const st = '×' + mult + (streak>=3 ? '🔥' : '');
@@ -3039,8 +3075,10 @@ $('importSaveBtn').addEventListener('click', e => {
   }
 });
 
-function togglePause(){
+function togglePause(away){
   if(state === 'play'){
+    // auto-pauses say why, so they don't read as something the player triggered
+    $('pauseWhy').textContent = away ? 'PAUSED — YOU LEFT THE GAME WINDOW' : 'GAME PAUSED';
     prevPauseState = 'play';
     state = 'pause';
     charging = false; chargeSrc = null; chargeP = 0;
@@ -3056,11 +3094,11 @@ function togglePause(){
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if(document.hidden && state === 'play') togglePause();
+  if(document.hidden && state === 'play') togglePause(true);
   // iOS can re-suspend the context after lock screen / calls — wake it
   else if(!document.hidden) AudioFX.resume();
 });
-window.addEventListener('blur', () => { if(state === 'play') togglePause(); });
+window.addEventListener('blur', () => { if(state === 'play') togglePause(true); });
 
 /* ── main loop ─────────────────────────────────────────── */
 /* boot */
