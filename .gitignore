@@ -1,3 +1,4 @@
 dist/
 node_modules/
 .claude/
+v2/tools/out/
