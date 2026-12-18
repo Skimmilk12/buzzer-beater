@@ -47,6 +47,10 @@ function paintBackdrop(){
    a dimmed copy of the court's own sky and floor colours instead of a flat dark. */
 function tintPage(sky, floor){
   try{
+    // reading pixels back makes the browser finish all its drawing first (about 10 ms on a laptop, more on a
+    // phone), so each court, day or night, is read once and remembered
+    const memo = tintPage.memo || (tintPage.memo = {}), key = court + '|' + (nightMode ? 1 : 0) + '|' + LMODE;
+    if(memo[key]){ document.body.style.background = memo[key]; return; }
     // read colours through a one-pixel scratch canvas, so the big backdrop layers are never read back
     // (reading a canvas directly can make the browser stop drawing it on the graphics card)
     if(!tintPage.pad) tintPage.pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -60,7 +64,8 @@ function tintPage(sky, floor){
     const sh = sky.canvas.height, fh = floor.canvas.height, f = FLOOR/H;
     const c0 = dim(px(sky, 1, 1)), c1 = dim(px(sky, 1, sh*f*0.55)), c2 = dim(px(sky, 1, sh*f - 3)), cf = dim(px(floor, 2, fh - 3));
     const pct = (f*100).toFixed(1) + '%';
-    document.body.style.background = 'linear-gradient(to bottom, ' + c0 + ' 0%, ' + c1 + ' ' + (f*55).toFixed(1) + '%, ' + c2 + ' ' + pct + ', ' + cf + ' ' + pct + ', ' + cf + ' 100%)';
+    memo[key] = 'linear-gradient(to bottom, ' + c0 + ' 0%, ' + c1 + ' ' + (f*55).toFixed(1) + '%, ' + c2 + ' ' + pct + ', ' + cf + ' ' + pct + ', ' + cf + ' 100%)';
+    document.body.style.background = memo[key];
   }catch(e){}
 }
 
