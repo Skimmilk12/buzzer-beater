@@ -311,7 +311,7 @@ const BEACH = {
     b.fillStyle = '#ff5d5d';
     for(let x = -14; x < bw; x += 26) b.fillRect(x, FLOOR - bh - 16, 13, 16);
     // boards leaning on the wall
-    for(const [x, col, h] of [[bw*0.16, '#ff8a3c', bh*0.86], [bw*0.36, '#fff3df', bh*0.72]]){
+    for(const [x, col, h] of [[bw*(port ? 0.06 : 0.16), '#ff8a3c', bh*0.86], [bw*(port ? 0.24 : 0.36), '#fff3df', bh*0.72]]){
       b.fillStyle = '#1d1233'; b.beginPath(); b.ellipse(x, FLOOR - h*0.5 - 6, 12, h*0.5 + 2, 0.06, 0, Math.PI*2); b.fill();
       b.fillStyle = col; b.beginPath(); b.ellipse(x, FLOOR - h*0.5 - 6, 9.5, h*0.5 - 1, 0.06, 0, Math.PI*2); b.fill();
       b.strokeStyle = '#1d1233'; b.lineWidth = 1.6; b.beginPath(); b.moveTo(x + 3, FLOOR - h - 2); b.lineTo(x - 3, FLOOR - 10); b.stroke();

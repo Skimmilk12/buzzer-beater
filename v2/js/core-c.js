@@ -2,13 +2,17 @@
 let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0, lastPips=-1;
 const pipEls = $('qPips').children;
 const timeFillEl = $('timeFill'); let lastFillW = ''; let lastGhost = false, lastWarm = false, lastCoach = '';
-let lastChase = '';
+let lastChase = '', lastComboFill = -1;
 function updateHUD(){
-  const s = String(score);
+  // the number waits for the sparks flying in from the basket, then counts up to meet them
+  if(scoreShown > score) scoreShown = score;
+  if(scoreShown < score && performance.now() >= scoreHoldUntil) scoreShown += Math.max(1, Math.ceil((score - scoreShown)*0.34));
+  const s = String(scoreShown);
   if(s !== lastScoreTxt){
     scoreEl.textContent = s;
     scoreEl.classList.toggle('long', score >= 1000);
-    if(lastScoreTxt !== '' && score > 0){ scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
+    // one pop when the count lands, not a forced layout on every counting frame
+    if(lastScoreTxt !== '' && scoreShown > 0 && scoreShown === score){ scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
     lastScoreTxt = s;
   }
   if(state === 'play'){
@@ -36,12 +40,19 @@ function updateHUD(){
     lastPips = pipN;
   }
   const mult = multFor(streak);
-  const st = '×' + mult + (streak>=3 ? '🔥' : '');
+  const st = '×' + mult;
   if(st !== lastStreakTxt){
+    const pill = $('comboPill'), was = parseInt(lastStreakTxt.slice(1)) || 1;
     streakEl.textContent = st;
-    streakEl.classList.toggle('streakHot', streak>=3);
+    pill.className = 'pill comboPill m' + mult;
+    void pill.offsetWidth;
+    pill.classList.add(mult > was ? 'up' : (was > 1 ? 'broke' : 'idle'));
     lastStreakTxt = st;
   }
+  // how close the next multiplier is
+  const lo = streak>=7 ? 7 : streak>=5 ? 5 : streak>=3 ? 3 : streak>=2 ? 2 : 0, hi = [2,3,5,7,7][[0,2,3,5,7].indexOf(lo)];
+  const cf = streak >= 7 ? 100 : Math.round((streak - lo)/(hi - lo)*100);
+  if(cf !== lastComboFill){ $('comboFill').style.width = cf + '%'; lastComboFill = cf; }
   // long shots arc up behind the scoreboard: fade it so the ball is never hidden
   const ghost = state === 'play' && !!ball && !ball.held && w2sY(ball.y) < H*0.17;
   if(ghost !== lastGhost){ $('hud').classList.toggle('ghost', ghost); lastGhost = ghost; }
@@ -70,8 +81,14 @@ function press(src){
   if(Portal.adActive) return;   // never restart over a playing ad
   AudioFX.init(); AudioFX.resume(); Music.start();
   // never start/charge beneath an open modal (locker, save manager)
-  if(!$('saveOverlay').classList.contains('hidden') ||
-     !$('lockerOverlay').classList.contains('hidden')) return;
+  if(modalOpen()){
+    // keyboard players can still answer the card in front of them
+    if(src === 'key'){
+      if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(true);
+      else if(!$('giftOverlay').classList.contains('hidden')) collectGift();
+    }
+    return;
+  }
   if(state === 'title'){
     // first-ever visit: any touch starts the game — no reading required
     if(src === 'key' || firstVisit) startGame('classic');
@@ -128,8 +145,7 @@ window.addEventListener('keydown', e => {
   } else if(e.code === 'KeyP'){
     if(!e.repeat) togglePause();
   } else if(e.code === 'KeyR' && state === 'over'){
-    if($('saveOverlay').classList.contains('hidden') &&
-       $('lockerOverlay').classList.contains('hidden') &&
+    if(!modalOpen() &&
        !Portal.adActive &&
        performance.now() - overAt > 250) startGame();
   }
@@ -158,7 +174,7 @@ function applyTitleVariant(){
   document.querySelector('.subRow').style.display = firstVisit ? 'none' : 'flex';
   $('missionBox').style.display = firstVisit ? 'none' : 'block';
   $('rivalCard').style.display = firstVisit ? 'none' : '';
-  document.querySelector('.howto').style.display = firstVisit ? '' : 'none';
+  document.querySelector('#titleOverlay .howto').style.display = firstVisit ? '' : 'none';
 }
 function goTitle(){
   state = 'title';
@@ -178,6 +194,7 @@ function goTitle(){
   renderMissions();
   renderRivalCard();
   renderWallet(true);
+  maybeGift();
   AudioFX.crowdBase(0.02);
 }
 function doShare(){
@@ -200,7 +217,7 @@ $('ldEquipBtn').addEventListener('click', e => {
   e.stopPropagation();
   lockerAction();
 });
-for(const t of ['balls','kits','courts']){
+for(const t of ['looks','balls','kits','courts']){
   $('tab_' + t).addEventListener('pointerdown', e => e.stopPropagation());
   $('tab_' + t).addEventListener('click', e => { e.stopPropagation(); setLockerTab(t); });
 }
@@ -231,7 +248,7 @@ $('musicBtn').addEventListener('click', e => {
 
 /* save backup — itch's shared iframe origin has a history of localStorage
    wipes, so players get a copy-paste escape hatch */
-const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbLastDay'];
+const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbLastDay','bbGift','bbLook','bbBalls'];
 const SAVE_PREFIXES = ['bbDaily-','bbMissions-'];
 function pruneOldDays(){
   // per-day keys older than a week serve no purpose — keep storage lean
@@ -372,6 +389,14 @@ renderBadgeWall();
 renderMissions();
 renderRivalCard();
 renderWallet(true);
+maybeGift();
+$('giftOverlay').addEventListener('pointerdown', e => e.stopPropagation());
+$('giftOverlay').addEventListener('click', e => e.stopPropagation());
+$('unlockOverlay').addEventListener('pointerdown', e => e.stopPropagation());
+$('unlockOverlay').addEventListener('click', e => { e.stopPropagation(); if(e.target === $('unlockOverlay')) closeUnlock(false); });
+$('ulBtn').addEventListener('click', e => { e.stopPropagation(); closeUnlock(true); });
+$('giftBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('giftBtn').addEventListener('click', e => { e.stopPropagation(); AudioFX.init(); collectGift(); });
 refreshDailySub();
 $('musicBtn').classList.toggle('off', !Music.enabled);
 applyTitleVariant();

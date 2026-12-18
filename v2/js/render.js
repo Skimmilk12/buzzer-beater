@@ -327,6 +327,58 @@ function drawShooter(){
     inkLine([armS[2], armS[3], armS[2] + 8, armS[3] + 5], 5, KIT.skin, 3.6);
   }
 }
+/* the rival you are chasing, watching from the sideline */
+function drawSideRival(){
+  const r = side.r;
+  if(!r || side.a <= 0.01) return;
+  const now = performance.now()/1000;
+  const gx = L.SX + (LMODE === 'port' ? 132 : 210), gy = FLOOR - 4, s = 0.8;
+  const beaten = side.mood === 'beaten', gone = side.mood === 'gone', laugh = side.mood === 'laugh', flinch = side.mood === 'flinch';
+  const hop = laugh ? Math.abs(Math.sin(now*13))*6 : 0;
+  const walk = (1 - side.a)*70;                       // steps in from the hoop side, leaves the same way
+  const keep = KIT;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, side.a*1.4);
+  ctx.translate(gx + walk, gy);
+  ctx.fillStyle = 'rgba(29,18,51,0.26)';
+  ctx.beginPath(); ctx.ellipse(0, 7, 22, 4.6, 0, 0, Math.PI*2); ctx.fill();
+  ctx.translate(0, -hop);
+  ctx.scale(-s, s);                                   // faces the shooter
+  KIT = Object.assign({}, KIT, r.look, { shoe:'#fff3df', sole:r.col });
+  try{
+  const sl = (beaten || gone) ? 1 : 0;
+  const stride = side.a < 1 && !beaten ? Math.sin(now*14)*5 : 0;
+  const hipY = -40 + sl*3, shY = hipY - 32 + sl*5 + Math.sin(now*2.4)*0.9 + (flinch ? 2 : 0);
+  const shX = 3 + sl*5, hdX = shX + 4 + sl*3, hdY = shY - 18 + sl*5;
+  inkLine([-3, hipY, -8 - stride, -4], 11, KIT.skinShade);
+  shoe(-12 - stride, -3, false, true);
+  inkLine([0, hipY - 2, shX, shY + 3], 25, r.col);
+  inkLine([3, hipY, 8 + stride, -4], 12, KIT.skin);
+  shoe(4 + stride, -3, false, false);
+  inkLine([-5, hipY + 8, -3, hipY - 3, 3, hipY - 3, 6, hipY + 9], 17, '#3a2468');
+  inkLine([shX + 1, shY, hdX - 1, hdY + 8], 8, KIT.skin);
+  drawHead(hdX, hdY, laugh ? 1 : 0, sl, false);
+  if(beaten || gone){                                  // hands to the head
+    inkLine([shX, shY + 4, shX + 17, shY - 6, hdX + 10, hdY - 15], 8, KIT.skin);
+    inkLine([shX, shY + 4, shX - 14, shY - 4, hdX - 7, hdY - 16], 8, KIT.skinShade);
+  } else if(laugh){                                    // pointing at you
+    inkLine([shX, shY + 5, shX + 16, shY + 4, shX + 31, shY - 4], 8, KIT.skin);
+    inkLine([shX, shY + 5, shX - 9, shY + 19], 8, KIT.skinShade);
+  } else {                                             // arms crossed
+    inkLine([shX - 10, shY + 8, shX + 10, shY + 17], 8, KIT.skinShade);
+    inkLine([shX + 11, shY + 8, shX - 9, shY + 17], 8, KIT.skin);
+  }
+  } finally { KIT = keep; ctx.restore(); }   // never leave the shooter wearing a rival's face
+  // who it is, and the number to pass
+  ctx.globalAlpha = side.a*(gone ? 0.6 : 1);
+  label(r.short + ' ' + r.score, gx + walk, gy - 100*s - 22 - hop, 13, beaten || gone ? '#9a98ad' : r.col);
+  if(beaten || gone){
+    ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    const tw = ctx.measureText(r.short + ' ' + r.score).width/2 + 3, ty = gy - 100*s - 27 - hop;
+    ctx.beginPath(); ctx.moveTo(gx + walk - tw, ty); ctx.lineTo(gx + walk + tw, ty); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
 function shoe(x, y, air, far){
   ctx.save();
   ctx.translate(x, y);
@@ -341,15 +393,48 @@ function shoe(x, y, air, far){
 }
 function drawHead(x, y, cel, slump, held){
   const r = 15;
-  // flat-top hair behind the skull
-  ctx.fillStyle = INK;
-  ctx.beginPath(); ctx.roundRect(x - r - 2.6, y - r - 9.6, r*2 + 3, 22, 6); ctx.fill();
-  ctx.fillStyle = KIT.hair;
-  ctx.beginPath(); ctx.roundRect(x - r - 0.4, y - r - 7.4, r*2 - 1.4, 20, 4.5); ctx.fill();
+  const hs = KIT.style || 'flat', bob = Math.sin(performance.now()/130)*2.2;
+  // hair that sits behind the skull
+  const blob = (cx, cy, rr) => {
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(cx, cy, rr + 2.2, 0, Math.PI*2); ctx.fill();
+  };
+  const blobFill = (cx, cy, rr) => {
+    ctx.fillStyle = KIT.hair; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI*2); ctx.fill();
+  };
+  if(hs === 'flat'){
+    ctx.fillStyle = INK;
+    ctx.beginPath(); ctx.roundRect(x - r - 2.6, y - r - 9.6, r*2 + 3, 22, 6); ctx.fill();
+    ctx.fillStyle = KIT.hair;
+    ctx.beginPath(); ctx.roundRect(x - r - 0.4, y - r - 7.4, r*2 - 1.4, 20, 4.5); ctx.fill();
+  } else if(hs === 'afro'){
+    blob(x - 1.5, y - 6, r + 8); blobFill(x - 1.5, y - 6, r + 8);
+  } else if(hs === 'bun'){
+    blob(x - 7, y - r - 5, 7.5); blobFill(x - 7, y - r - 5, 7.5);
+  } else if(hs === 'pony'){
+    // a tail that swings a beat behind the head
+    const tx = x - r - 9, ty = y + 2 + bob;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = INK; ctx.lineWidth = 13;
+    ctx.beginPath(); ctx.moveTo(x - r + 3, y - 9); ctx.quadraticCurveTo(tx - 4, y - 8, tx, ty + 12); ctx.stroke();
+    ctx.strokeStyle = KIT.hair; ctx.lineWidth = 8.6;
+    ctx.beginPath(); ctx.moveTo(x - r + 3, y - 9); ctx.quadraticCurveTo(tx - 4, y - 8, tx, ty + 12); ctx.stroke();
+  } else if(hs === 'curls'){
+    const pts = [[-13,-9,7],[-6,-15,7.5],[3,-17,7.5],[11,-13,6.5],[-15,0,6]];
+    for(const [dx, dy, rr] of pts) blob(x + dx, y + dy, rr);
+    for(const [dx, dy, rr] of pts) blobFill(x + dx, y + dy, rr);
+  }
   ctx.fillStyle = INK;
   ctx.beginPath(); ctx.arc(x, y, r + 2.2, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = KIT.skin;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+  if(hs !== 'flat'){
+    // the hairline: a cap of hair over the top of the skull, above the headband
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.clip();
+    ctx.fillStyle = KIT.hair;
+    ctx.beginPath(); ctx.ellipse(x - 3, y - r + 1, r + 2, hs === 'buzz' ? 8 : 10, 0, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
   // headband, tails flying behind
   ctx.save();
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.clip();
@@ -423,6 +508,10 @@ function drawMeter(){
     ctx.fillRect(mx, by, mW, bh);
     ctx.globalAlpha = 0.5; ctx.fillStyle = '#fff';
     ctx.fillRect(mx, by, mW, Math.min(2, bh));
+    // the PERFECT core: the bright middle third
+    const ch = Math.max(3, bh*perfectFrac(tol));
+    ctx.globalAlpha = 0.9; ctx.fillStyle = '#ffffff';
+    ctx.fillRect(mx, by + bh/2 - ch/2, mW, ch);
     ctx.globalAlpha = 1;
   }
   ctx.restore();
@@ -470,6 +559,7 @@ function drawMeter(){
     ctx.strokeStyle = '#7af0e4'; ctx.lineWidth = 3.4; arrow();
     label('WIND', cx, wy + 22, 11, '#7af0e4');
   }
+  drawRelease({ x: mx, w: mW, top: mTop, h: mH });
 }
 function label(text, x, y, size, col){
   ctx.font = size + 'px Bungee, "Arial Black", sans-serif';
@@ -524,6 +614,11 @@ function draw(){
     const m = shakeMag*(shakeT/0.35);
     ctx.translate((Math.random()-0.5)*m, (Math.random()-0.5)*m);
   } else shakeMag = 0;
+  // make-punch: a quick zoom toward the middle of the frame that eases back out
+  if(camKick > 0.0015){
+    ctx.translate(W/2, H*0.55); ctx.scale(1 + camKick, 1 + camKick); ctx.translate(-W/2, -H*0.55);
+    if(state !== 'pause') camKick *= Math.exp(-rdt*10);
+  } else camKick = 0;
   // buzzer-beater hero frame: camera punches in on the hoop over the freeze
   if(bbHeroT > 0 && freezeT > 0){
     const prog = clamp(1 - freezeT/0.45, 0, 1);
@@ -584,6 +679,8 @@ function draw(){
   layerXf(1);
   ctx.drawImage(bgLayers[3], 0, 0, W, H);
   const replaying = state === 'over' && bestShot && bestShot.f.length >= 36;
+  if(state !== 'pause') sideTick(rdt);
+  drawSideRival();
   if(!replaying) drawHoops();
   drawTrajectoryPreview();
 
@@ -668,6 +765,7 @@ function draw(){
 
   // ── screen space ──
   drawMeter();
+  drawFlyers(state === 'pause' ? 0 : rdt);
   if(replaying){
     ctx.globalAlpha = 0.9;
     label('▶ ' + bestShot.label, W/2, H*(LMODE === 'port' ? 0.075 : 0.085), 15, CREAM);
@@ -697,6 +795,14 @@ function draw(){
 
   // popups: announcements live on the screen, score pops ride the world
   ctx.textAlign = 'center';
+  // where the centred announcements sit this frame, so hoop-side tags can step out from under them
+  const annRects = [];
+  for(const p of popups){
+    if(!p.scr) continue;
+    ctx.font = p.size + 'px Bungee, "Arial Black", sans-serif';
+    const w2 = ctx.measureText(p.text).width/2;
+    annRects.push([p.x - w2, p.x + w2, p.y - (p.t/p.life)*46 - p.size*0.8, p.y - (p.t/p.life)*46 + p.size*0.3]);
+  }
   for(const p of popups){
     const t = p.t/p.life;
     const pop = p.t < 0.16 ? 0.55 + (p.t/0.16)*0.6 : p.t < 0.26 ? 1.15 - ((p.t - 0.16)/0.10)*0.15 : 1;
@@ -704,8 +810,17 @@ function draw(){
     const size = Math.round(p.size*pop);
     ctx.font = size + 'px Bungee, "Arial Black", sans-serif';
     const hw = ctx.measureText(p.text).width/2 + 8;
-    const px = clamp(p.scr ? p.x : w2sX(p.x), hw, W - hw);
-    const py = (p.scr ? p.y : w2sY(p.y)) - t*46;
+    const px = clamp(p.scr ? p.x : w2sX(p.x), hw + 8, W - hw - 8);
+    let py = (p.scr ? p.y : w2sY(p.y)) - t*46;
+    if(!p.scr){
+      // step down past anything already placed, then claim the spot so the next tag avoids it too
+      for(let guard = 0; guard < 4; guard++){
+        const r = annRects.find(r => px + hw > r[0] && px - hw < r[1] && py + size*0.3 > r[2] && py - size*0.8 < r[3]);
+        if(!r) break;
+        py = r[3] + size*0.8 + 4;
+      }
+      annRects.push([px - hw, px + hw, py - size*0.8, py + size*0.3]);
+    }
     ctx.lineWidth = Math.max(5, size*0.2); ctx.strokeStyle = INK; ctx.lineJoin = 'round';
     ctx.strokeText(p.text, px, py);
     ctx.fillStyle = POP_COL[p.color] || p.color;

@@ -460,12 +460,25 @@ function popup(text, x, y, color, size, screen){
   const hw = ctx.measureText(text).width/2 + 8;
   // v2: centred announcements stay in screen space; everything else rides the camera
   const scr = screen === undefined ? Math.abs(x - W/2) < 1 : !!screen;
+  if(scr){
+    // centred announcements stack instead of printing over each other
+    for(let guard=0; guard<4; guard++){
+      // text hangs from its baseline: a line occupies roughly [y - 0.8*size, y + 0.25*size]
+      const hit = popups.find(p => p.scr && p.t < Math.max(0.5, p.life - 0.6)
+        && y - size*0.8 < p.y + p.size*0.25 && y + size*0.25 > p.y - p.size*0.8);
+      if(!hit) break;
+      y = hit.y + hit.size*0.25 + size*0.8 + 4;
+    }
+  }
   popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr });
 }
 function shake(mag){ shakeMag = Math.max(shakeMag, mag); shakeT = 0.35; }
 
 /* ── core flow ─────────────────────────────────────────── */
 function startGame(m){
+  clearTimeout(unlockTimer); $('unlockOverlay').classList.add('hidden');
+  $('giftOverlay').classList.add('hidden');
+  tallyRun++;                       // stop the last result screen's count-up and its ticks
   if(m) mode = m;
   const lm = pickLayoutMode();
   if(lm !== LMODE) applyLayout(lm);
@@ -481,6 +494,7 @@ function startGame(m){
   $('bestLabel').textContent = mode === 'daily' ? 'TODAY' : 'BEST';
   score = 0; clock = START_CLOCK; streak = 0;
   runStartBest = mode === 'daily' ? bestDaily : best;
+  resetJuice();
   stage.classList.remove('trayOpen');
   attempts = 0; makes = 0; swishes = 0; bbCount = 0; bestStreak = 0;
   bbAttempt = false; hornDone = false;
@@ -507,6 +521,7 @@ function startGame(m){
   Portal.gameplayStart();
   Music.setIntensity(0);
   AudioFX.crowdBase(0.045);
+  vsIntro();
 }
 
 function gradeFor(s){
@@ -533,6 +548,7 @@ function shareText(){
 }
 
 function endGame(){
+  $('qBanner').classList.remove('show');
   state = 'over';
   overAt = performance.now();
   Portal.gameplayStop();
@@ -600,7 +616,7 @@ function endGame(){
   const [g, name] = gradeFor(score);
   $('gradeLine').textContent = name;
   $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY — ' + dailyLabel() : 'FINAL';
-  $('finalScoreEl').textContent = score;
+  $('finalScoreEl').textContent = '0';
   $('newRecord').style.display = isRecord && score>0 ? 'block' : 'none';
   $('newRecord').textContent = mode === 'daily' ? "★ TODAY'S BEST ★" : '★ NEW SEASON HIGH ★';
   $('stFg').textContent = makes + '/' + attempts;
@@ -610,9 +626,15 @@ function endGame(){
   $('overOverlay').classList.toggle('replay', !!bestShot);
   if(isRecord && score > 0){
     // let the confetti play in the clear before the stats panel covers it
-    setTimeout(() => { if(state === 'over') $('overOverlay').classList.remove('hidden'); }, 650);
+    const run = ++tallyRun;
+    setTimeout(() => {
+      if(state !== 'over' || run !== tallyRun) return;
+      $('overOverlay').classList.remove('hidden');
+      tallyScore($('finalScoreEl'), score);      // count up once the panel is actually visible
+    }, 650);
   } else {
     $('overOverlay').classList.remove('hidden');
+    tallyScore($('finalScoreEl'), score);
   }
 }
 
@@ -629,6 +651,9 @@ function shoot(){
   const inBand = offBand <= bandTol();
   if(inBand) v = requiredV(tg);
   ball.snapped = inBand;
+  // grading is decoration on top of the promise above: it must never be able to stop a shot
+  try{ ball.perfect = judgeRelease(chargeP - perfectP(tg), bandTol()) === 'perfect'; }
+  catch(e){ ball.perfect = false; }
   if(tut) tut.off = chargeP - perfectP(tg);
   // just-missed-the-band shots get extra rim drama: loud clanks, rattle-outs,
   // the honest near-miss that fuels "one more run"
@@ -660,13 +685,16 @@ function resolveShot(made, swish, bank, tg, b){
   if(made){
     streak++;
     celebT = 0.7; slumpT = 0;      // v2: the shooter reacts
+    sideReact('flinch', 0.45);
     bestStreak = Math.max(bestStreak, streak);
     makes++; if(swish) swishes++; if(bank) banks++;
     swishStreak = swish ? swishStreak + 1 : 0;
     const mult = multFor(streak);
     const deep = tgtX(tg) - LX > L.deepD;   // beyond the painted line: it's a three
     const wasGolden = goldenHoop;
-    let pts = ((deep?3:2) + (swish?1:0) + (bank?1:0)) * mult;
+    const perfect = !!(b && b.perfect);
+    if(perfect) perfects++;
+    let pts = ((deep?3:2) + (swish?1:0) + (bank?1:0) + (perfect?1:0)) * mult;
     let tBonus = (swish?5:4) + (streak>=3?1:0) + (wasGolden?2:0);
     let wasBB = false;
     if(bbAttempt){
@@ -710,19 +738,24 @@ function resolveShot(made, swish, bank, tg, b){
     }
     const rv = rivalCrossed(score - pts, score);
     if(rv){
+      // the win and the rival's last word stay up long enough to read
       popup(rv.name + ' BEATEN!', W/2, H*0.2, '#ffd23f', 30, true);
+      popups[popups.length - 1].life = 2.4;
+      popup('“' + rv.lose.toUpperCase() + '”', W/2, H*0.2 + 30, '#fff3df', LMODE === 'port' ? 13 : 15, true);
+      popups[popups.length - 1].life = 2.4;
       AudioFX.jingle(5, 10);
+      sideBeaten(rv);
       spawnParts(46, W/2, H*0.22, { colors:['#ffc93c','#ff5d5d','#2de2e6','#fff3df'],
         shape:'rect', spMin:120, spMax:360, vy:-160, g:700, lifeMin:0.8, lifeMax:1.5, szMin:3, szMax:7 });
     }
     popup('+'+pts, hx, hy-46, wasGolden ? '#ffd23f' : '#ffb000', 34);
     if(!wasBB && !tut) popup('+'+tBonus+'s', hx+56, hy-14, '#2de2e6', 17);
     const tags = [];
-    if(swish) tags.push('SWISH!');
+    if(perfect) tags.push('PERFECT'); else if(swish) tags.push('SWISH!');
     if(bank) tags.push('BANK!');
     if(deep) tags.push('FROM DEEP');
     if(wasGolden) tags.push('GOLDEN ×2');
-    if(tags.length && !wasBB) popup(tags.join(' · '), hx, hy-88, swish ? '#2de2e6' : '#ffe9d6', 22);
+    if(tags.length && !wasBB) popup(tags.join(' · '), hx, hy-88, perfect ? '#ffd23f' : swish ? '#2de2e6' : '#ffe9d6', 22);
     if(CALLOUTS[streak]){
       popup(CALLOUTS[streak], W/2, H*0.315, streak>=5 ? '#ff2e63' : '#ff8c42', 40);
       AudioFX.swell(0.12 + Math.min(streak,10)*0.015);
@@ -750,6 +783,12 @@ function resolveShot(made, swish, bank, tg, b){
       { colors: wasGolden ? ['#ffd23f','#ffe98a','#ffffff']
               : swish ? ['#2de2e6','#ffe9d6','#ffb000'] : ['#ffb000','#ff8c42','#ffe9d6'],
         spMin:50, spMax:220, vy:60, g:500 });
+    // v2 juice: points and coins leave the basket for the scoreboard; a beat of hit-stop sells the swish
+    flyPoints(hx, hy, wasGolden || perfect ? '#ffc93c' : swish ? '#2de2e6' : '#fff3df', wasBB || mult >= 4);
+    earn(1 + (swish?1:0) + (perfect?1:0) + (wasGolden?3:0) + (wasBB?5:0), hx, hy);
+    if(swish && !wasBB) freezeT = Math.max(freezeT, perfect ? 0.05 : 0.03);
+    camKick = Math.max(camKick, wasBB ? 0 : perfect ? 0.05 : swish ? 0.032 : 0.016);
+    buzz(wasBB ? [30, 50, 120] : perfect ? [12, 30, 18] : 14);
     netSway = 1;
     netSnapAmt = 1;
     tg.recV = (tg.recV || 0) + 80;
@@ -780,6 +819,8 @@ function resolveShot(made, swish, bank, tg, b){
   } else {
     const lostStreak = streak;
     slumpT = 0.55; celebT = 0;     // v2: the shooter reacts
+    sideReact('laugh', 0.8);
+    if(lostStreak >= 3) buzz(40);
     streak = 0;
     swishStreak = 0;
     applyFireClass();
@@ -822,12 +863,17 @@ function startQuarter(){
     ? { title:'CRUNCH TIME', sub: activeMods.map(m=>MOD_INFO[m].title).join(' + ') }
     : { title: MOD_INFO[activeMods[0]].title, sub: MOD_INFO[activeMods[0]].sub };
   showBanner(ord + ' QUARTER', head.title + ' — ' + head.sub);
+  // clearing a quarter pays: three coins and a burst of confetti
+  earn(3, LX, LY - 70);
+  spawnParts(40, W/2, H*0.3, { colors:['#ffc93c','#ff5d5d','#2de2e6','#fff3df'],
+    shape:'rect', spMin:100, spMax:340, vy:-140, g:700, lifeMin:0.8, lifeMax:1.5, szMin:3, szMax:7 });
   AudioFX.brassHit(0, [146.83, 220, 293.66], 0.35, 0.2, { sub:73.42, subVol:0.1 });   // broadcast bumper
   AudioFX.swell(0.16);
 }
 
 function showBanner(title, sub){
   const el = $('qBanner');
+  if(title.indexOf('VS ') !== 0) el.classList.remove('vs');
   $('qTitle').textContent = title;
   $('qSub').textContent = sub;
   el.classList.remove('show');

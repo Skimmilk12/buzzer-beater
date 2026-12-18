@@ -30,7 +30,7 @@
   <div id="hud">
     <div class="cell scoreCell">
       <span class="val" id="scoreEl">0</span>
-      <div class="pill"><label>STREAK</label><span class="val" id="streakEl">×1</span></div>
+      <div class="pillRow"><div class="pill comboPill m1" id="comboPill"><label>COMBO</label><span class="val" id="streakEl">×1</span><i id="comboBar"><b id="comboFill"></b></i></div><div class="pill coinPill"><i class="coin"></i><span class="val" id="runCoinEl">0</span></div></div>
     </div>
     <div class="cell clockCell" id="clockCell">
       <div id="timeBar"><i id="timeFill"></i><span class="val" id="clockEl">24.0</span></div>
@@ -39,7 +39,7 @@
     <div class="cell bestCell pill"><label id="bestLabel">BEST</label><span class="val" id="bestEl">0</span></div>
   </div>
 
-  <div id="qBanner"><div id="qTitle"></div><div id="qSub"></div></div>
+  <div id="qBanner"><i id="qFace"></i><div id="qTitle"></div><div id="qSub"></div></div>
   <div id="toasts"></div>
   <div id="fingerHint"><i>👆</i><span id="coachTxt"></span></div>
   <button id="trayBtn" title="menu and pause" aria-label="menu and pause"><i></i><i></i><i></i></button>
@@ -69,7 +69,7 @@
     <button class="modeBtn playBig" id="classicBtn">PLAY</button>
     <div id="rivalCard">
       <i id="rvDot"></i>
-      <div class="rvWho"><small id="rvTag"></small><b id="rvName"></b><div id="rvPips"></div></div>
+      <div class="rvWho"><small id="rvTag"></small><b id="rvName"></b><em id="rvSay"></em><div id="rvPips"></div></div>
       <div class="rvGoal"><b id="rvScore"></b><small id="rvPrize"></small></div>
     </div>
     <div class="subRow">
@@ -84,9 +84,29 @@
     <div class="cta" id="firstCta" style="display:none">TAP ANYWHERE TO PLAY</div>
   </div>
 
+  <div class="overlay hidden" id="giftOverlay">
+    <div class="giftCard">
+      <div class="giftHead">DAILY GIFT</div>
+      <div id="giftDay">DAY 1</div>
+      <div id="giftRow"></div>
+      <button id="giftBtn">COLLECT</button>
+      <div id="giftNext"></div>
+    </div>
+  </div>
+  <div class="overlay hidden" id="unlockOverlay">
+    <div class="giftCard unlockCard">
+      <div class="giftHead" id="ulHead">NEW COURT</div>
+      <canvas id="ulPic" width="480" height="270"></canvas>
+      <i id="ulSw"></i>
+      <div id="ulName"></div>
+      <div id="ulWhy"></div>
+      <button id="ulBtn">PLAY ON IT</button>
+    </div>
+  </div>
   <div class="overlay hidden" id="lockerOverlay">
     <div class="pauseTxt">LOCKER</div>
     <div id="lockerTabs">
+      <button class="tabBtn" id="tab_looks">PLAYER</button>
       <button class="tabBtn" id="tab_balls">BALLS<small> </small></button>
       <button class="tabBtn" id="tab_kits">OUTFITS<small> </small></button>
       <button class="tabBtn" id="tab_courts">COURTS<small> </small></button>
@@ -126,7 +146,7 @@
       <button id="shareBtn">SHARE 📋</button>
       <button id="menuBtn">MENU</button>
     </div>
-    <div class="credit">press R to rematch</div>
+    <div id="coinWhy"></div>
   </div>
 
   <div class="overlay hidden" id="pauseOverlay">
@@ -141,6 +161,7 @@
 <script src="js/backdrop.js"></script>
 <script src="js/core-b.js"></script>
 <script src="js/meta.js"></script>
+<script src="js/juice.js"></script>
 <script src="js/render.js"></script>
 <script src="js/core-c.js"></script>
 </body>
