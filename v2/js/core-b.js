@@ -264,12 +264,28 @@ function checkBadges(){
   if(score >= 100) award('galaxy');
   if(score >= 300) award('prism');
 }
+/* badges and missions wait their turn: never on top of an announcement card (looks only, real time) */
+const toastQ = []; let toastPump = 0;
 function addToast(title, sub){
+  toastQ.push([title, sub]);
+  if(!toastPump) toastPump = setTimeout(pumpToasts, 60);
+}
+function pumpToasts(){
+  toastPump = 0;
+  if(!toastQ.length) return;
+  const wait = bannerUntil - performance.now();
+  if(wait > 0 && state === 'play'){ toastPump = setTimeout(pumpToasts, wait + 80); return; }
+  const [title, sub] = toastQ.shift();
+  showToast(title, sub);
+  if(toastQ.length) toastPump = setTimeout(pumpToasts, 350);
+}
+function showToast(title, sub){
   const t = document.createElement('div');
   t.className = 'toast';
   const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
   if(sub){ const s = document.createElement('span'); s.textContent = sub; t.appendChild(s); }
   $('toasts').appendChild(t);
+  hudBoxesAt = -1e9;               // floating score text should step around it from the next frame
   setTimeout(()=> t.classList.add('out'), 2800);
   setTimeout(()=> t.remove(), 3300);
 }
@@ -468,7 +484,12 @@ function popup(text, x, y, color, size, screen){
   const scr = screen === undefined ? Math.abs(x - W/2) < 1 : !!screen;
   if(scr){
     // while the announcement card is up, centred lines sit under it (looks only)
-    if(performance.now() < bannerUntil && y < H*0.47) y = H*0.47;
+    if(performance.now() < bannerUntil){
+      hudRects();
+      // popups drift up 46 units over their life, so start that far clear of the card's last line
+      const minY = Math.max(H*0.47, bannerBottom + size*0.8 + 52);
+      if(y < minY) y = minY;
+    }
     // centred announcements stack instead of printing over each other
     for(let guard=0; guard<4; guard++){
       // text hangs from its baseline: a line occupies roughly [y - 0.8*size, y + 0.25*size]
@@ -743,21 +764,21 @@ function resolveShot(made, swish, bank, tg, b){
     hornDone = false;   // time is back on the clock — re-arm the horn
     // crossing your own record mid-run is a moment — mark it once
     const chasing = mode === 'daily' ? bestDaily : best;
+    const rv = rivalCrossed(score - pts, score);
     if(!pbCrossed && chasing > 0 && score > chasing){
       pbCrossed = true;
       if(levelUp) bannerNote = 'NEW BEST';
-      else popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);
+      else if(!rv) popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);   // a beaten rival says it louder
       AudioFX.swell(0.18);
     }
-    const rv = rivalCrossed(score - pts, score);
     if(rv){
       // the win and the rival's last word stay up long enough to read
       if(levelUp) bannerNote = rv.name + ' BEATEN!';
+      else if(performance.now() >= bannerUntil) rivalCard(rv);
       else {
-        popup(rv.name + ' BEATEN!', W/2, H*0.2, '#ffd23f', 30, true);
-        popups[popups.length - 1].life = 2.4;
-        popup('“' + rv.lose.toUpperCase() + '”', W/2, H*0.2 + 30, '#fff3df', LMODE === 'port' ? 13 : 15, true);
-        popups[popups.length - 1].life = 2.4;
+        // a card is already up (a level just started): this one follows it, in the same run only (classic-only, real time)
+        const run = tallyRun;
+        setTimeout(() => { if(run === tallyRun && state === 'play') rivalCard(rv); }, bannerUntil - performance.now() + 120);
       }
       AudioFX.jingle(5, 10);
       sideBeaten(rv);
@@ -899,25 +920,43 @@ function startQuarter(){
 
 /* Floating score text must never hide under the scoreboard or the announcement card.
    These are the boxes it has to step around, in canvas units; looks only, re-read twice a second. */
-let bannerUntil = 0, hudBoxes = [], hudBoxesAt = -1e9;
+let bannerUntil = 0, bannerBottom = 0, hudBoxes = [], hudBoxesAt = -1e9;
 function hudRects(){
   const now = performance.now();
   if(now - hudBoxesAt < 500) return hudBoxes;
-  hudBoxesAt = now; hudBoxes = [];
+  hudBoxesAt = now; hudBoxes = []; bannerBottom = 0;
   try{
     const sr = stage.getBoundingClientRect();
     if(!(sr.width > 0)) return hudBoxes;
     const add = (r, pad) => { if(r && r.width > 0) hudBoxes.push([(r.left - sr.left)/sr.width*W - pad, (r.right - sr.left)/sr.width*W + pad, (r.top - sr.top)/sr.height*H - pad, (r.bottom - sr.top)/sr.height*H + pad]); };
     for(const sel of ['.scoreCell', '.clockCell', '#goalCell', '#trayBtn']){ const e = document.querySelector(sel); if(e) add(e.getBoundingClientRect(), 4); }
+    for(const t of $('toasts').children) add(t.getBoundingClientRect(), 4);
     if(now < bannerUntil) for(const id of ['qTop', 'qTitle', 'qSub']){
       const e = $(id); if(!e || !e.firstChild) continue;
-      const rg = document.createRange(); rg.selectNodeContents(e); add(rg.getBoundingClientRect(), 10);
+      const rg = document.createRange(); rg.selectNodeContents(e); const br = rg.getBoundingClientRect(); add(br, 10);
+      if(br.width > 0) bannerBottom = Math.max(bannerBottom, (br.bottom - sr.top)/sr.height*H);
     }
+    // the rival's face on the card is part of the card too
+    if(now < bannerUntil && $('qBanner').classList.contains('vs')) add($('qFace').getBoundingClientRect(), 6);
   }catch(e){}
   return hudBoxes;
 }
+/* a beaten rival gets the announcement card to itself: face, last word, prize */
+function rivalCard(rv){
+  setFace($('qFace'), rv);
+  showBanner(rv.name + ' BEATEN!', rv.court ? 'new court won: ' + COURTS[rv.court].name : rv.kit ? 'you won the ' + KITS[rv.kit].name + ' outfit' : '+' + RIVAL_BONUS + ' coins',
+    '“' + rv.lose + '”', true);
+  levelHold = Math.max(levelHold, 1.6);   // the clock waits while the card is up (rivals are classic-only; the daily never gets here)
+}
 function showBanner(title, sub, top, vs){
   bannerUntil = performance.now() + 2300; hudBoxesAt = -1e9;
+  // a badge that is on screen steps aside for the card and comes back after it
+  const live = [...$('toasts').children].filter(t => !t.classList.contains('out'));
+  for(const t of live.reverse()){
+    toastQ.unshift([t.firstChild ? t.firstChild.textContent : '', t.children[1] ? t.children[1].textContent : '']);
+    t.remove();
+  }
+  if(toastQ.length && !toastPump) toastPump = setTimeout(pumpToasts, 2380);
   const el = $('qBanner');
   el.classList.toggle('vs', !!vs);
   $('qTop').textContent = top || '';

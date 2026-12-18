@@ -831,6 +831,7 @@ function draw(){
     const px = clamp(p.scr ? p.x : w2sX(p.x), hw + 8, W - hw - 8);
     let py = (p.scr ? p.y : w2sY(p.y)) - t*46;
     if(!p.scr){
+      py = Math.max(py, size*0.8 + 8);      // never off the top of the screen
       // step down past anything already placed, then claim the spot so the next tag avoids it too
       for(let guard = 0; guard < 7; guard++){
         const r = annRects.find(r => px + hw > r[0] && px - hw < r[1] && py + size*0.3 > r[2] && py - size*0.8 < r[3]);
