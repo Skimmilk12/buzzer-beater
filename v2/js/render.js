@@ -692,6 +692,19 @@ function draw(){
     ctx.restore();
   }
 
+  // last five seconds: the count stands huge in the sky behind the court and thumps once a second (looks only)
+  if(state === 'play' && !tut && clock > 0 && clock <= 5 && levelHold <= 0){
+    const n = Math.ceil(clock), f = n - clock;          // f runs 0 → 1 across each second
+    const sc = 1.3 - 0.3*Math.min(1, f*5);
+    ctx.save();
+    ctx.globalAlpha = 0.44 - 0.2*f;
+    ctx.font = Math.round((LMODE === 'port' ? 320 : 260)*sc) + 'px Bungee, "Arial Black", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ff5d5d';
+    ctx.fillText(n, W/2, H*(LMODE === 'port' ? 0.4 : 0.46));
+    ctx.restore();
+  }
+
   // ── world space ──
   ctx.save();
   layerXf(1);

@@ -210,7 +210,9 @@ function settleRun(prevBest){
     if(r.court) newCourt = r.court;
     if(r.kit && !ownedKits.has(r.kit)){ ownedKits.add(r.kit); newKit = r.kit; }
   }
-  lastPayout = { gain, parts, beaten, newCourt, newKit };
+  // missions were paid as they were completed; list them so the total on screen matches the wallet
+  if(missionCoinsRun > 0) parts.push(['MISSIONS', missionCoinsRun]);
+  lastPayout = { gain: gain + missionCoinsRun, parts, beaten, newCourt, newKit };
   // step onto the new court straight away: the reward is felt on the very next run
   if(newCourt) court = newCourt;
   if(newCourt || newKit) queueUnlock(newCourt, newKit);

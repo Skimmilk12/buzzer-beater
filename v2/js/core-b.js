@@ -207,7 +207,7 @@ function todaysMissions(day){
   for(let i=0;i<3;i++) out.push(pool.splice((r()*pool.length)|0, 1)[0]);
   return out;
 }
-let missionsDone = new Set(), stars = 0;
+let missionsDone = new Set(), stars = 0, missionCoinsRun = 0;   // missionCoinsRun: what this game's missions paid, for the result screen
 try{
   missionsDone = new Set(JSON.parse(localStorage.getItem('bbMissions-' + dailyKey()) || '[]'));
   stars = parseInt(localStorage.getItem('bbStars')) || 0;
@@ -220,6 +220,7 @@ function checkMissions(day){
       missionsDone.add(m.id);
       stars++;
       addCoins(MISSION_COINS);
+      missionCoinsRun += MISSION_COINS;
       try{
         localStorage.setItem('bbMissions-' + k, JSON.stringify([...missionsDone]));
         localStorage.setItem('bbStars', String(stars));
@@ -522,7 +523,7 @@ function startGame(m){
   threes = 0; goldens = 0; swishStreak = 0; pbCrossed = false; rattleT = 0;
   bestEl.textContent = mode === 'daily' ? bestDaily : best;
   $('bestLabel').textContent = mode === 'daily' ? 'TODAY' : 'BEST';
-  score = 0; clock = START_CLOCK; streak = 0; levelHold = 0; bannerNote = '';
+  score = 0; clock = START_CLOCK; streak = 0; levelHold = 0; bannerNote = ''; missionCoinsRun = 0;
   runStartBest = mode === 'daily' ? bestDaily : best;
   resetJuice();
   stage.classList.remove('trayOpen');
@@ -853,6 +854,7 @@ function resolveShot(made, swish, bank, tg, b){
       }
     }
     checkBadges(false);
+    if(!tut) checkMissions(runDailyKey);     // missions pay the moment they are done, not quietly at the end
     const nq = Math.floor(makes/MAKES_PER_Q) + 1;
     if(nq !== quarter){ quarter = nq; startQuarter(); }
     moveHoop();
