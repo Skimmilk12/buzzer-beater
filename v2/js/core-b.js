@@ -522,14 +522,15 @@ function popup(text, x, y, color, size, screen){
     if(y < minY){
       y = minY;
       for(let guard=0; guard<4; guard++){
-        const hit = popups.find(p => !p.scr && p.t < 0.5 && Math.abs(p.x - x) < 240
+        // anything young on the same row counts, centred announcements included, measured by its real width
+        const hit = popups.find(p => p.t < 0.5 && Math.abs(p.x - x) < (p.hw || 120) + hw + 14
           && y - size*0.8 < p.y + p.size*0.25 && y + size*0.25 > p.y - p.size*0.8);
         if(!hit) break;
         y = hit.y + hit.size*0.25 + size*0.8 + 4;
       }
     }
   }
-  popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr });
+  popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr, hw });
 }
 /* people who ask their device for less motion get no screen shake and softer flashes (looks only) */
 function calmMotion(){ try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
