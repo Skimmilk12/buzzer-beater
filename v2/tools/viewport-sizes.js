@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const GAME = 'http://127.0.0.1:8741/v2/';
+const GAME = process.env.BB_URL || 'http://127.0.0.1:8741/v2/';   // BB_URL points the test at a packaged build
 const PORT = 9347;
 const OUT = process.env.FILM_OUT || path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });

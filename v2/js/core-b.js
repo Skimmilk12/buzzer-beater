@@ -742,6 +742,7 @@ function resolveShot(made, swish, bank, tg, b){
       bbExplode = true;
       if(AudioFX.ctx && !AudioFX.muted) AudioFX.master.gain.setTargetAtTime(0.35, AudioFX.ctx.currentTime, 0.05);
       Portal.happy();   // the portal's celebration hook, reserved for the signature moment
+      for(let i = popups.length - 1; i >= 0; i--) if(popups[i].text === 'LAST SHOT…') popups.splice(i, 1);   // its job is done
       popup('BUZZER BEATER!', W/2, H*0.37, '#ff2e63', 52);
       popup('TRIPLE POINTS · +12 SECONDS', W/2, H*0.37+46, '#2de2e6', LMODE === 'port' ? 18 : 24);
       spawnParts(60, hx, hy, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ff8c42'],
