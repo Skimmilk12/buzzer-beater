@@ -95,7 +95,7 @@ const MOD_INFO = {
   WIND:       { title:'WIND',       sub:'the wind pushes the ball. The teal band moves to match, so keep trusting it' },
   DOUBLE_RIM: { title:'STIFF RIM',  sub:'shots that hit the rim no longer bounce in' },
   HURRY_UP:   { title:'FAST METER', sub:'the power meter moves faster' },
-  SNIPER:     { title:'SMALL BAND', sub:'the teal band is half as big' },
+  SNIPER:     { title:'SMALL BAND', sub:'the teal band is smaller' },
   FLICKER:    { title:'FLICKER',    sub:'the meter blinks. Keep your eyes on it' },
 };
 let bannerNote = '';  // a rival beaten on the same basket as a level-up rides on the level card
@@ -125,7 +125,7 @@ const BADGES = [
   { id:'inferno', icon:'🔥', name:'EN FUEGO',       desc:'make 5 in a row' },
   { id:'galaxy',  icon:'🌌', name:'CENTURY CLUB',   desc:'score 100 in one game' },
   { id:'eight',   icon:'🎱', name:'DOUBLE OT',      desc:'2 buzzer beaters in one game' },
-  { id:'prism',   icon:'👑', name:'ROOFTOP LEGEND', desc:'score 300 in one game' },
+  { id:'prism',   icon:'👑', name:'ROOFTOP LEGEND', desc:'score 500 in one game' },
 ];
 let unlocked = new Set(), skin = 'default';
 try{
@@ -195,7 +195,7 @@ const MISSION_POOL = [
   { id:'swish6',  txt:'Swish 6 times in one game', check: s => s.swishes >= 6 },
   { id:'bank2',   txt:'Bank 2 shots in one game',  check: s => s.banks >= 2 },
   { id:'bb1',     txt:'Hit a buzzer beater',       check: s => s.bbCount >= 1 },
-  { id:'score80', txt:'Score 80 in one game',      check: s => s.score >= 80 },
+  { id:'score150', txt:'Score 150 in one game',    check: s => s.score >= 150 },
   { id:'streak6', txt:'Make 6 in a row',           check: s => s.bestStreak >= 6 },
   { id:'three4',  txt:'Make 4 three-pointers',     check: s => s.threes >= 4 },
   { id:'q3',      txt:'Reach level 3',                 check: s => s.quarter >= 3 },
@@ -262,7 +262,7 @@ function checkBadges(){
   if(bbCount >= 2) award('eight');
   if(bestStreak >= 5) award('inferno');
   if(score >= 100) award('galaxy');
-  if(score >= 300) award('prism');
+  if(score >= 500) award('prism');
 }
 /* badges and missions wait their turn: never on top of an announcement card (looks only, real time) */
 const toastQ = []; let toastPump = 0;
@@ -395,18 +395,28 @@ function requiredV(tg){
   return vCacheMap[key];
 }
 function perfectP(tg){ return clamp((requiredV(tg)-VMIN)/(VMAX-VMIN), 0.02, 0.98); }
+/* Difficulty, tuned with tools/balance.js (simulated thumbs with human timing error): the band and the meter
+   tighten gently with the score and stop at a size a person can still hit, and the clock does the rest
+   (see timeBonus). Before this the band shrank to a few milliseconds and every game ended in a long run of misses. */
 function bandTol(){
-  let t = Math.max(0.016, 0.048 - score*0.00025);
+  let t = Math.max(0.028, 0.048 - score*0.00006);
   if(tut) t *= 1.7;
-  if(activeMods.includes('SNIPER')) t *= 0.5;
+  if(activeMods.includes('SNIPER')) t *= 0.65;
   return t;
 }
 function chargeDur(){
-  let d = Math.max(0.42, 0.9 - score*0.003);
-  if(activeMods.includes('HURRY_UP')) d *= 0.62;
-  d *= Math.pow(0.95, Math.max(0, quarter-4));   // crunch time never plateaus
-  return Math.max(0.28, d);
+  let d = Math.max(0.56, 0.9 - score*0.0008);
+  if(activeMods.includes('HURRY_UP')) d *= 0.78;
+  d *= Math.pow(0.98, Math.max(0, quarter-4));   // crunch time never plateaus
+  return Math.max(0.4, d);
 }
+/* Seconds a basket puts back on the clock. Each level gives one less (4, 3, 2, then 1 for a swish), so the
+   clock is what ends a run; a perfect release always earns one more, and a gold hoop two more. */
+function timeBonus(swish, golden, perfect){
+  return Math.max(1, (swish?4:3) - Math.min(3, quarter-1)) + (perfect?1:0) + (golden?2:0);
+}
+/* a buzzer beater's overtime: generous the first time, less each time after, so a run cannot go on forever */
+function overtimeBonus(n){ return [12, 9, 6][n-1] || 4; }
 function pingpong(t){ t = t % 2; return t < 1 ? t : 2 - t; }
 function multFor(s){ return s>=7?5 : s>=5?4 : s>=3?3 : s>=2?2 : 1; }
 /* effect rarity tier: 0 cold, 1 ON FIRE(3), 2 EN FUEGO(5), 3 UNCONSCIOUS(7), 4 GOD MODE(10) */
@@ -556,8 +566,8 @@ function startGame(m){
 }
 
 function gradeFor(s){
-  return s>=300 ? ['S','LEGEND'] : s>=200 ? ['A','MVP'] : s>=120 ? ['B','ALL-STAR']
-       : s>=60 ? ['C','STARTER'] : ['D','ROOKIE'];
+  return s>=500 ? ['S','LEGEND'] : s>=350 ? ['A','MVP'] : s>=220 ? ['B','ALL-STAR']
+       : s>=100 ? ['C','STARTER'] : ['D','ROOKIE'];
 }
 
 function shareText(){
@@ -728,11 +738,11 @@ function resolveShot(made, swish, bank, tg, b){
     const perfect = !!(b && b.perfect);
     if(perfect) perfects++;
     let pts = ((deep?3:2) + (swish?1:0) + (bank?1:0) + (perfect?1:0)) * mult;
-    let tBonus = (swish?5:4) + (streak>=3?1:0) + (wasGolden?2:0);
+    let tBonus = timeBonus(swish, wasGolden, perfect);
     let wasBB = false;
     if(bbAttempt){
       wasBB = true; bbCount++;
-      pts *= 3; tBonus = 12;
+      pts *= 3; tBonus = overtimeBonus(bbCount);
       // the hero frame: world frozen 0.45s, camera punches in on the hoop,
       // sound stays underwater until the freeze breaks — then the explosion
       freezeT = 0.45;
@@ -743,7 +753,7 @@ function resolveShot(made, swish, bank, tg, b){
       Portal.happy();   // the portal's celebration hook, reserved for the signature moment
       for(let i = popups.length - 1; i >= 0; i--) if(popups[i].text === 'LAST SHOT…') popups.splice(i, 1);   // its job is done
       popup('BUZZER BEATER!', W/2, H*0.37, '#ff2e63', 52);
-      popup('TRIPLE POINTS · +12 SECONDS', W/2, H*0.37+46, '#2de2e6', LMODE === 'port' ? 18 : 24);
+      popup('TRIPLE POINTS · +' + tBonus + ' SECONDS', W/2, H*0.37+46, '#2de2e6', LMODE === 'port' ? 18 : 24);
       spawnParts(60, hx, hy, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ff8c42'],
         shape:'rect', spMin:80, spMax:340, vy:-160, g:760, lifeMin:0.9, lifeMax:1.7, szMin:3, szMax:7 });
       shake(16);
@@ -910,7 +920,9 @@ function startQuarter(){
   const sub = quarter > 4
     ? 'two twists at once: ' + names.join(' + ')
     : 'new: ' + names[0] + ' — ' + MOD_INFO[activeMods[0]].sub;
-  showBanner('LEVEL ' + quarter, sub, (bannerNote ? bannerNote + ' · ' : '') + 'LEVEL ' + (quarter - 1) + ' CLEARED · +3 COINS');
+  // the clock rule changes on levels 2 to 4, and the card says so
+  showBanner('LEVEL ' + quarter, sub, (bannerNote ? bannerNote + ' · ' : '') + 'LEVEL ' + (quarter - 1) + ' CLEARED · +3 COINS', false,
+    quarter <= 4 ? 'baskets now add +' + (5 - quarter) + ' sec · a perfect adds 1 more' : '');
   bannerNote = '';
   levelHold = 2;        // the clock waits while the card is up (ticks in game time, so daily runs stay identical)
   // clearing a quarter pays: three coins and a burst of confetti
@@ -934,7 +946,7 @@ function hudRects(){
     const add = (r, pad) => { if(r && r.width > 0) hudBoxes.push([(r.left - sr.left)/sr.width*W - pad, (r.right - sr.left)/sr.width*W + pad, (r.top - sr.top)/sr.height*(H + SKYPAD) - SKYPAD - pad, (r.bottom - sr.top)/sr.height*(H + SKYPAD) - SKYPAD + pad]); };
     for(const sel of ['.scoreCell', '.clockCell', '#goalCell', '#trayBtn']){ const e = document.querySelector(sel); if(e) add(e.getBoundingClientRect(), 4); }
     for(const t of $('toasts').children) add(t.getBoundingClientRect(), 4);
-    if(now < bannerUntil) for(const id of ['qTop', 'qTitle', 'qSub']){
+    if(now < bannerUntil) for(const id of ['qTop', 'qTitle', 'qSub', 'qNote']){
       const e = $(id); if(!e || !e.firstChild) continue;
       const rg = document.createRange(); rg.selectNodeContents(e); const br = rg.getBoundingClientRect(); add(br, 10);
       if(br.width > 0) bannerBottom = Math.max(bannerBottom, (br.bottom - sr.top)/sr.height*(H + SKYPAD) - SKYPAD);
@@ -951,7 +963,7 @@ function rivalCard(rv){
     '“' + rv.lose + '”', true);
   levelHold = Math.max(levelHold, 1.6);   // the clock waits while the card is up (rivals are classic-only; the daily never gets here)
 }
-function showBanner(title, sub, top, vs){
+function showBanner(title, sub, top, vs, note){
   bannerUntil = performance.now() + 2300; hudBoxesAt = -1e9;
   // a badge that is on screen steps aside for the card and comes back after it
   const live = [...$('toasts').children].filter(t => !t.classList.contains('out'));
@@ -965,6 +977,7 @@ function showBanner(title, sub, top, vs){
   $('qTop').textContent = top || '';
   $('qTitle').textContent = title;
   $('qSub').textContent = sub;
+  $('qNote').textContent = note || '';
   el.classList.remove('show');
   void el.offsetWidth;          // restart the CSS animation
   el.classList.add('show');

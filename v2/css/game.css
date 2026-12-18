@@ -35,7 +35,7 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 
 /* ink outline for lettering that sits straight on the scene: set --o to the weight */
 .logo span, #scoreEl, #clockEl, .howto, .cta, .credit, .pauseTxt, .pauseWhy,
-#qTitle, #qSub, .finalLabel, .finalScore, #gradeLine, #newRecord, #soClose,
+#qTitle, #qSub, #qNote, .finalLabel, .finalScore, #gradeLine, #newRecord, #soClose,
 #fingerHint span, #lockerMeta{
   text-shadow:
     var(--o) 0 0 var(--ink), calc(var(--o)*-1) 0 0 var(--ink),
@@ -658,3 +658,8 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 .linkBtn, #missionBox{ position:relative; }
 .linkBtn::after{ content:''; position:absolute; inset:calc(-1.5*var(--u)); }
 #missionBox::after{ content:''; position:absolute; inset:calc(-0.9*var(--u)) 0; }
+
+/* the level card's last line: how the clock rule just changed */
+#qNote{ --o:calc(0.28*var(--u)); font-size:calc(2.3*var(--u)); color:var(--sun); margin-top:calc(0.9*var(--u)); max-width:86cqw; margin-left:auto; margin-right:auto; }
+#qNote:empty{ display:none; }
+#stage.portrait #qNote{ font-size:calc(1.9*var(--u)); padding:0 4cqw; }

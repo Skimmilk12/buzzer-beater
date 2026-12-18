@@ -48,7 +48,7 @@ const SHOTS = [
     stage: `startGame('classic'); __run(220); for(let i=0;i<11;i++){ clock = 26; __shot(0); } clock = 27; __clean(); __midair(0, 34);` },
   { out: 'v2-6-you-beat-a-rival-1920x1080.png', w: SW, h: SH,
     save: { buzzerBeaterHigh: '60', bbCoins: '85', bbPlayed: '1', bbTut: '1' },
-    stage: `startGame('classic'); __run(220); let n = 0; while(score < 84 && n++ < 20){ clock = 20; __shot(0.7); } clock = 0.02; __run(500);`,
+    stage: `startGame('classic'); __run(220); let n = 0; while(score < 95 && n++ < 20){ clock = 20; __shot(0.7); } clock = 0.02; __run(500);`,
     wait: 3200, after: `clearTimeout(unlockTimer); $('unlockOverlay').classList.add('hidden'); $('finalScoreEl').textContent = score;` },
   { out: 'v2-7-rivals-1920x1080.png', w: SW, h: SH,
     save: { buzzerBeaterHigh: '130', bbCoins: '210', bbPlayed: '1', bbTut: '1' },
@@ -57,8 +57,8 @@ const SHOTS = [
     save: { buzzerBeaterHigh: '60', bbCoins: '85', bbPlayed: '1', bbTut: '1', bbCourt: 'street' },
     stage: `startGame('classic'); __run(220); __shot(0); clock = 21; __shot(0); clock = 22; __shot(0); clock = 22.4; __shot(0.3); clock = 23; __run(4); __clean();` },
   { out: 'v2-9-new-court-1920x1080.png', w: SW, h: SH,
-    save: { buzzerBeaterHigh: '110', bbCoins: '85', bbPlayed: '1', bbTut: '1' },
-    stage: `startGame('classic'); __run(220); for(let i=0;i<9;i++){ clock = 20; __shot(0); } clock = 0.02; __run(500);`,
+    save: { buzzerBeaterHigh: '45', bbCoins: '85', bbPlayed: '1', bbTut: '1' },
+    stage: `startGame('classic'); __run(220); for(let i=0;i<7;i++){ clock = 20; __shot(0.7); } clock = 0.02; __run(500);`,
     wait: 2600 },
 ];
 
