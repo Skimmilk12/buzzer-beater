@@ -195,13 +195,13 @@ function bumpDailyStreak(day){
 
 /* three rotating daily missions — same three for every player on Earth */
 const MISSION_POOL = [
-  { id:'swish6',  txt:'Swish 6 times in one game', check: s => s.swishes >= 6 },
+  { id:'swish12', txt:'Swish 12 times in one game', check: s => s.swishes >= 12 },
   { id:'bank2',   txt:'Bank 2 shots in one game',  check: s => s.banks >= 2 },
   { id:'bb1',     txt:'Hit a buzzer beater',       check: s => s.bbCount >= 1 },
-  { id:'score150', txt:'Score 150 in one game',    check: s => s.score >= 150 },
-  { id:'streak6', txt:'Make 6 in a row',           check: s => s.bestStreak >= 6 },
-  { id:'three4',  txt:'Make 4 three-pointers',     check: s => s.threes >= 4 },
-  { id:'q3',      txt:'Reach level 3',                 check: s => s.quarter >= 3 },
+  { id:'score250', txt:'Score 250 in one game',    check: s => s.score >= 250 },
+  { id:'streak8', txt:'Make 8 in a row',           check: s => s.bestStreak >= 8 },
+  { id:'three6',  txt:'Make 6 three-pointers',     check: s => s.threes >= 6 },
+  { id:'q5',      txt:'Reach level 5',                 check: s => s.quarter >= 5 },
   { id:'gold1',   txt:'Score on a gold hoop',      check: s => s.goldens >= 1 },
 ];
 function todaysMissions(day){
