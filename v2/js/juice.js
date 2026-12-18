@@ -23,7 +23,7 @@ function buzz(p){ try{ if(navigator.vibrate && !AudioFX.muted) navigator.vibrate
 function hudPoint(el){
   const c = cv.getBoundingClientRect(), r = el.getBoundingClientRect();
   if(!c.width || !r.width) return null;
-  return { x: (r.left + r.width/2 - c.left)*W/c.width, y: (r.top + r.height/2 - c.top)*H/c.height };
+  return { x: (r.left + r.width/2 - c.left)*W/c.width, y: (r.top + r.height/2 - c.top)*(H + SKYPAD)/c.height - SKYPAD };
 }
 
 function resetJuice(){

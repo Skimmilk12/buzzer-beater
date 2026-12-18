@@ -281,6 +281,7 @@ function pumpToasts(){
   if(toastQ.length) toastPump = setTimeout(pumpToasts, 350);
 }
 function showToast(title, sub){
+  $('toasts').classList.toggle('low', state === 'over');
   const t = document.createElement('div');
   t.className = 'toast';
   const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
@@ -930,13 +931,13 @@ function hudRects(){
   try{
     const sr = stage.getBoundingClientRect();
     if(!(sr.width > 0)) return hudBoxes;
-    const add = (r, pad) => { if(r && r.width > 0) hudBoxes.push([(r.left - sr.left)/sr.width*W - pad, (r.right - sr.left)/sr.width*W + pad, (r.top - sr.top)/sr.height*H - pad, (r.bottom - sr.top)/sr.height*H + pad]); };
+    const add = (r, pad) => { if(r && r.width > 0) hudBoxes.push([(r.left - sr.left)/sr.width*W - pad, (r.right - sr.left)/sr.width*W + pad, (r.top - sr.top)/sr.height*(H + SKYPAD) - SKYPAD - pad, (r.bottom - sr.top)/sr.height*(H + SKYPAD) - SKYPAD + pad]); };
     for(const sel of ['.scoreCell', '.clockCell', '#goalCell', '#trayBtn']){ const e = document.querySelector(sel); if(e) add(e.getBoundingClientRect(), 4); }
     for(const t of $('toasts').children) add(t.getBoundingClientRect(), 4);
     if(now < bannerUntil) for(const id of ['qTop', 'qTitle', 'qSub']){
       const e = $(id); if(!e || !e.firstChild) continue;
       const rg = document.createRange(); rg.selectNodeContents(e); const br = rg.getBoundingClientRect(); add(br, 10);
-      if(br.width > 0) bannerBottom = Math.max(bannerBottom, (br.bottom - sr.top)/sr.height*H);
+      if(br.width > 0) bannerBottom = Math.max(bannerBottom, (br.bottom - sr.top)/sr.height*(H + SKYPAD) - SKYPAD);
     }
     // the rival's face on the card is part of the card too
     if(now < bannerUntil && $('qBanner').classList.contains('vs')) add($('qFace').getBoundingClientRect(), 6);

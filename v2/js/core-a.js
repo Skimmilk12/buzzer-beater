@@ -541,14 +541,28 @@ function resize(){
   scaleF = cv.width / W;
   if(bgPaintedScale > 0 && Math.abs(scaleF - bgPaintedScale) > 0.1) paintBackdrop();
 }
+/* Tall phones: the 540×960 playfield keeps its exact size and rules, and the spare height becomes extra sky
+   above it (SKYPAD, in game units). It is a view-only offset: game logic never reads it, so it can change
+   at any moment (rotating, the browser's address bar sliding away) without touching a run. */
+let SKYPAD = 0;
+function setSkyPad(){
+  let pad = 0;
+  if(LMODE === 'port'){
+    const want = Math.round(W * window.innerHeight / Math.max(1, window.innerWidth)) - H;
+    pad = Math.max(0, Math.min(300, want));
+  }
+  SKYPAD = pad;
+  const vh = H + pad;
+  stage.style.width = LMODE === 'port' ? 'min(100vw, calc(100vh * ' + (W/vh).toFixed(5) + '))' : L.widthCss;
+  stage.style.aspectRatio = LMODE === 'port' ? W + ' / ' + vh : L.aspect;
+}
 function pickLayoutMode(){ return window.innerHeight > window.innerWidth ? 'port' : 'land'; }
 function applyLayout(mode){
   if(typeof cam !== 'undefined') cam.ready = false;
   LMODE = mode; L = LAYOUTS[mode];
   W = L.W; H = L.H; FLOOR = L.FLOOR; LX = L.LX; LY = L.LY;
   VMIN = L.VMIN; VMAX = L.VMAX;
-  stage.style.width = L.widthCss;
-  stage.style.aspectRatio = L.aspect;
+  setSkyPad();
   stage.classList.toggle('portrait', mode === 'port');
   vCacheMap = {};
   skyTintGrad = null;
@@ -557,6 +571,7 @@ function applyLayout(mode){
   buildAmbient();
 }
 window.addEventListener('resize', () => {
+  setSkyPad();
   resize();
   const m = pickLayoutMode();
   if(m !== LMODE && state !== 'play' && state !== 'pause'){

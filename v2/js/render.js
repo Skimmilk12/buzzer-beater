@@ -626,7 +626,7 @@ function draw(){
     if(slumpT > 0) slumpT -= rdt;
   }
 
-  ctx.setTransform(scaleF, 0, 0, scaleF, 0, 0);
+  ctx.setTransform(scaleF, 0, 0, scaleF, 0, SKYPAD*scaleF);   // everything below draws in playfield units; tall phones get sky above
   // screen shake
   if(shakeT > 0){
     const m = shakeMag*(shakeT/0.35);
@@ -647,6 +647,8 @@ function draw(){
 
   // sky
   ctx.drawImage(bgLayers[0], 0, 0, W, H);
+  // tall phones: the sky's top edge carries on upward to fill the extra height
+  if(SKYPAD > 0) ctx.drawImage(bgLayers[0], 0, 0, bgLayers[0].width, 1, -40, -SKYPAD - 40, W + 80, SKYPAD + 41);
   // hot-streak sky tint, behind all gameplay
   if(skyTintA > 0.005){
     if(!skyTintGrad){
@@ -656,7 +658,7 @@ function draw(){
     }
     ctx.globalAlpha = skyTintA;
     ctx.fillStyle = skyTintGrad;
-    ctx.fillRect(0, 0, W, FLOOR);
+    ctx.fillRect(-40, -SKYPAD - 40, W + 80, FLOOR + SKYPAD + 40);
     ctx.globalAlpha = 1;
   }
   // ambient: night stars twinkle, the rare flyer crosses
@@ -799,7 +801,7 @@ function draw(){
   drawFlyers(state === 'pause' ? 0 : rdt);
   if(replaying){
     ctx.globalAlpha = 0.9;
-    label('▶ REPLAY · ' + bestShot.label, W/2, H*(LMODE === 'port' ? 0.075 : 0.085), 15, CREAM);
+    label('▶ REPLAY · ' + bestShot.label, W/2, H*(LMODE === 'port' ? 0.075 : 0.085) - SKYPAD, 15, CREAM);
     ctx.globalAlpha = 1;
   }
 
@@ -808,11 +810,11 @@ function draw(){
     ctx.save();
     ctx.setTransform(scaleF, 0, 0, scaleF, 0, 0);
     ctx.fillStyle = 'rgba(80,140,255,' + (0.15*bbCinemaAmt).toFixed(3) + ')';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(0, 0, W, H + SKYPAD);
     ctx.fillStyle = '#0a0618';
     const barH = H*0.045*bbCinemaAmt;
     ctx.fillRect(0, 0, W, barH);
-    ctx.fillRect(0, H - barH, W, barH);
+    ctx.fillRect(0, H + SKYPAD - barH, W, barH);
     ctx.restore();
   }
 
@@ -820,7 +822,7 @@ function draw(){
   if(flashT > 0){
     ctx.globalAlpha = Math.min(1, flashPeak * (flashT/flashDur));
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-40, -SKYPAD - 40, W + 80, H + SKYPAD + 80);
     ctx.globalAlpha = 1;
   }
 
@@ -844,7 +846,7 @@ function draw(){
     const px = clamp(p.scr ? p.x : w2sX(p.x), hw + 8, W - hw - 8);
     let py = (p.scr ? p.y : w2sY(p.y)) - t*46;
     if(!p.scr){
-      py = Math.max(py, size*0.8 + 8);      // never off the top of the screen
+      py = Math.max(py, size*0.8 + 8 - SKYPAD);      // never off the top of the screen
       // step down past anything already placed, then claim the spot so the next tag avoids it too
       for(let guard = 0; guard < 7; guard++){
         const r = annRects.find(r => px + hw > r[0] && px - hw < r[1] && py + size*0.3 > r[2] && py - size*0.8 < r[3]);

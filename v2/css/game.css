@@ -646,3 +646,6 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 
 /* a hidden screen is never a tap target, whatever its buttons say for themselves */
 .overlay.hidden, .overlay.hidden *{ pointer-events:none !important; }
+
+/* phone result screen: pop-ups sit at the bottom, clear of the final score */
+#stage.portrait #toasts.low{ top:auto; bottom:calc(5*var(--u) + env(safe-area-inset-bottom, 0px)); }
