@@ -635,13 +635,13 @@ function draw(){
   } else shakeMag = 0;
   // make-punch: a quick zoom toward the middle of the frame that eases back out
   if(camKick > 0.0015){
-    ctx.translate(W/2, H*0.55); ctx.scale(1 + camKick, 1 + camKick); ctx.translate(-W/2, -H*0.55);
+    if(!calmMotion()){ ctx.translate(W/2, H*0.55); ctx.scale(1 + camKick, 1 + camKick); ctx.translate(-W/2, -H*0.55); }
     if(state !== 'pause') camKick *= Math.exp(-rdt*10);
   } else camKick = 0;
   // buzzer-beater hero frame: camera punches in on the hoop over the freeze
   if(bbHeroT > 0 && freezeT > 0){
     const prog = clamp(1 - freezeT/0.45, 0, 1);
-    const z = 1 + 0.12*Math.min(1, prog*1.6);
+    const z = 1 + (calmMotion() ? 0 : 0.12)*Math.min(1, prog*1.6);
     const zx = w2sX(bbZoom.x), zy = w2sY(bbZoom.y);
     ctx.translate(zx, zy); ctx.scale(z, z); ctx.translate(-zx, -zy);
   }

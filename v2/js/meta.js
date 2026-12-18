@@ -613,7 +613,8 @@ function openRivals(){
     const nm = document.createElement('b'); nm.textContent = r.name;
     const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = r.score;
     const pz = document.createElement('em');
-    pz.textContent = r.court ? COURTS[r.court].name + ' court' : r.kit ? KITS[r.kit].name + ' outfit' : '+' + RIVAL_BONUS + ' coins';
+    // a court shows as the prize if this rival gave it, or still can; an older save may already own it
+    pz.textContent = (r.court && (best >= r.score || prizeCourt(r))) ? COURTS[r.court].name + ' court' : r.kit ? KITS[r.kit].name + ' outfit' : '+' + RIVAL_BONUS + ' coins';
     if(r.court || r.kit) pz.className = 'big';
     const stt = document.createElement('u'); stt.textContent = done ? '✓' : r === nx ? 'NEXT' : '';
     row.appendChild(f); row.appendChild(nm); row.appendChild(sc); row.appendChild(pz); row.appendChild(stt);

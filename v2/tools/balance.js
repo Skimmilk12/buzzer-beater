@@ -4,6 +4,7 @@
    level reached, share of shots made, and how many games in a hundred beat each rival.
 
    Run:   node v2/tools/balance.js [games per skill, default 40] [skills in ms, default 15,25,35,50,70]
+          BAL_THINK=45 makes the player pause 45 frames (0.75 s) between shots instead of 15.
    Optional: BAL_JS="..." runs that code in the page first, to try different rules without editing the game.
    Needs: the game served at http://127.0.0.1:8741/v2/ and Google Chrome installed. */
 const { spawn } = require('child_process');
@@ -54,6 +55,8 @@ async function main(){
 
     const GAMES = +process.argv[2] || 40;
     const SIGMAS = (process.argv[3] || '15,25,35,50,70').split(',').map(Number);
+    // frames the player waits between shots: 15 (a quarter second) is someone in the flow, 45 is someone taking their time
+    const THINK = Math.max(0, parseInt(process.env.BAL_THINK || '15', 10) || 0);
     await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
     let p = loaded(); await send('Page.navigate', { url: GAME }); await p;
     await run(`localStorage.clear(); localStorage.setItem('bbTut','1'); localStorage.setItem('bbPlayed','1'); localStorage.setItem('bbGift', JSON.stringify({ day: dailyKey(), n: 1 }));`);
@@ -95,7 +98,7 @@ async function main(){
     console.log('games per skill: ' + GAMES + '   (scores and seconds are shown as low 10% / middle / top 10%)');
     for(const sg of SIGMAS){
       const res = [];
-      for(let g = 0; g < GAMES; g++) res.push(await q('__game(' + sg + ', 15)'));
+      for(let g = 0; g < GAMES; g++) res.push(await q('__game(' + sg + ', ' + THINK + ')'));
       const sc = res.map(r => r[0]), se = res.map(r => r[4]);
       const shots = res.reduce((a, r) => a + r[1], 0), makes = res.reduce((a, r) => a + r[2], 0);
       console.log('timing off by ~' + sg + ' ms:  score ' + [pick(sc, 0.1), pick(sc, 0.5), pick(sc, 0.9)].join(' / ')

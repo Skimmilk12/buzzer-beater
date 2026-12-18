@@ -518,13 +518,17 @@ function popup(text, x, y, color, size, screen){
   } else if(performance.now() < bannerUntil){
     // a basket scored while the announcement card is up: its lines start under the card, not on top of it (looks only)
     hudRects();
-    const minY = bannerBottom + size*0.8 + 52;
+    // the card is measured on the screen and this line lives in the scene, so compare both in scene units
+    // (they differ whenever the camera is zoomed in)
+    const z = cam.z || 1, sceneX = sx => (sx - W/2)/z + cam.x, sceneY = sy => (sy - H/2)/z + cam.y;
+    const minY = sceneY(bannerBottom) + size*0.8 + 52;
     if(y < minY){
       y = minY;
       for(let guard=0; guard<4; guard++){
         // anything young on the same row counts, centred announcements included, measured by its real width
-        const hit = popups.find(p => p.t < 0.5 && Math.abs(p.x - x) < (p.hw || 120) + hw + 14
-          && y - size*0.8 < p.y + p.size*0.25 && y + size*0.25 > p.y - p.size*0.8);
+        const hit = popups.map(p => p.scr ? { t: p.t, x: sceneX(p.x), y: sceneY(p.y), size: p.size/z, hw: (p.hw || 120)/z } : p)
+          .find(p => p.t < 0.5 && Math.abs(p.x - x) < (p.hw || 120) + hw + 14
+            && y - size*0.8 < p.y + p.size*0.25 && y + size*0.25 > p.y - p.size*0.8);
         if(!hit) break;
         y = hit.y + hit.size*0.25 + size*0.8 + 4;
       }
@@ -533,7 +537,12 @@ function popup(text, x, y, color, size, screen){
   popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr, hw });
 }
 /* people who ask their device for less motion get no screen shake and softer flashes (looks only) */
-function calmMotion(){ try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
+let calmAt = -1e9, calmIs = false;   // asked at most once a second: this is read every frame while an effect plays
+function calmMotion(){
+  const n = performance.now();
+  if(n - calmAt > 1000){ calmAt = n; try{ calmIs = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ calmIs = false; } }
+  return calmIs;
+}
 function shake(mag){ if(calmMotion()) return; shakeMag = Math.max(shakeMag, mag); shakeT = 0.35; }
 
 /* ── core flow ─────────────────────────────────────────── */
@@ -788,7 +797,7 @@ function resolveShot(made, swish, bank, tg, b){
         for(let i=0;i<6;i++) AudioFX.brassHit(0.5 + i*0.22, [i%2 ? 660 : 880], 0.18, 0.09);
       }
     }
-    if(wasGolden){ pts *= 2; if(!rushGold) goldens++; }   // the gold-hoop mission wants a heat-check hoop, not a rush one
+    if(wasGolden){ pts *= 2; goldens++; }
     if(deep) threes++;
     score += pts;
     const clockWas = clock;

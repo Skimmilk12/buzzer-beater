@@ -372,6 +372,7 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 
 @media (prefers-reduced-motion: reduce){
   .modeBtn.playBig, .cta, #newRecord, #fingerHint, #giftBtn, #ulBtn, #coinWhy span.buy, #lockerBtn.can::after{ animation:none; }
+  #stage.siren #fxVignette, #stage.fire #fxVignette{ animation:none; }   /* no strobing edge glow */
 }
 
 /* ── coins ────────────────────────────────────────── */
