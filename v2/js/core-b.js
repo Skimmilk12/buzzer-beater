@@ -78,14 +78,19 @@ const Portal = {
         AudioFX.ctx.resume();
       }
     };
+    // While an ad is up the game will not restart. If the portal never reports back (a blocked or lost ad),
+    // let go after a few seconds so the player is never stuck on the result screen.
+    let guard = 0, started = false;
+    const done = () => { clearTimeout(guard); this.lastAdAt = performance.now(); this.adActive = false; hush(false); };
     try{
       this.adActive = true;
+      guard = setTimeout(() => { if(!started) done(); }, 6000);
       this.sdk.ad.requestAd('midgame', {
-        adStarted: () => hush(true),
-        adFinished: () => { this.lastAdAt = performance.now(); this.runsSinceAd = 0; this.adActive = false; hush(false); },
-        adError: () => { this.lastAdAt = performance.now(); this.adActive = false; hush(false); },
+        adStarted: () => { started = true; clearTimeout(guard); guard = setTimeout(done, 120000); hush(true); },
+        adFinished: () => { this.runsSinceAd = 0; done(); },
+        adError: done,
       });
-    }catch(e){ this.adActive = false; hush(false); }
+    }catch(e){ done(); }
   }
 };
 
