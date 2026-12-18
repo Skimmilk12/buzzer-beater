@@ -616,6 +616,11 @@ function shareText(){
     makes + '/' + attempts + ' shots made · ' + swishes + ' swishes',
     'beat that.'
   ];
+  // classic games name the toughest rival this score beat: something for a friend to aim at
+  if(mode !== 'daily' && typeof RIVALS !== 'undefined'){
+    const rv = RIVALS.filter(r => score >= r.score).pop();
+    if(rv) lines.splice(2, 0, 'took down ' + rv.name + ' (' + rv.score + ')');
+  }
   if(SHARE_URL) lines.push(SHARE_URL);
   return lines.join('\n');
 }
