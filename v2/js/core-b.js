@@ -923,7 +923,7 @@ function startQuarter(){
     : 'new: ' + names[0] + ' — ' + MOD_INFO[activeMods[0]].sub;
   // the clock rule changes on levels 2 to 4, and the card says so
   showBanner('LEVEL ' + quarter, sub, (bannerNote ? bannerNote + ' · ' : '') + 'LEVEL ' + (quarter - 1) + ' CLEARED · +3 COINS', false,
-    quarter <= 4 ? 'baskets now add +' + (5 - quarter) + ' sec · a perfect adds 1 more' : '');
+    quarter <= 4 ? 'a swish now adds +' + (5 - quarter) + ' sec · a perfect adds 1 more' : '');
   bannerNote = '';
   levelHold = 2;        // the clock waits while the card is up (ticks in game time, so daily runs stay identical)
   // clearing a quarter pays: three coins and a burst of confetti

@@ -109,6 +109,16 @@ loadKey('bbBalls', v => { ownedBalls = new Set(strList(v)); });
 loadKey('bbSkin', sv => { if(SHOP_BALLS[sv] && ownedBalls.has(sv)) skin = sv; });
 // prizes follow the best score, so an imported or older save can never be locked out of one
 for(const r of RIVALS) if(r.kit && best >= r.score) ownedKits.add(r.kit);
+/* Courts already won stay won. They used to be worked out from the best score alone, so when the rival scores
+   were raised a save could lose a court it had earned. A save from before this list existed gets the courts
+   its best score had won under the scores of that time. */
+let ownedCourts = new Set(), courtsKnown = false;
+loadKey('bbCourts', v => { ownedCourts = new Set(strList(v).filter(id => COURTS[id])); courtsKnown = true; });
+if(!courtsKnown){
+  const WAS = { street: 50, beach: 120, gym: 230, neon: 380 };
+  for(const id in WAS) if(best >= WAS[id]) ownedCourts.add(id);
+  try{ localStorage.setItem('bbCourts', JSON.stringify([...ownedCourts])); }catch(e){}
+}
 if(!LOOKS[look]) look = 'ace';
 if(!KITS[kit] || !ownedKits.has(kit)) kit = 'rookie';
 let KIT = Object.assign({}, LOOKS[look], KITS[kit]);
@@ -116,7 +126,7 @@ let KIT = Object.assign({}, LOOKS[look], KITS[kit]);
 function rivalsBeaten(b){ b = b === undefined ? best : b; let n = 0; for(const r of RIVALS) if(b >= r.score) n++; return n; }
 function nextRival(b){ b = b === undefined ? best : b; return RIVALS.find(r => r.score > b) || null; }
 function courtRival(id){ return RIVALS.find(r => r.court === id) || null; }
-function courtUnlocked(id){ const r = courtRival(id); return !r || best >= r.score; }
+function courtUnlocked(id){ const r = courtRival(id); return !r || ownedCourts.has(id) || best >= r.score; }
 function kitOwned(id){ return ownedKits.has(id); }
 // a save from another device may name a court this best score has not won
 if(!courtUnlocked(court)){ court = 'rooftop'; paintBackdrop(); }
@@ -127,6 +137,7 @@ function saveMeta(){
     localStorage.setItem('bbKits', JSON.stringify([...ownedKits]));
     localStorage.setItem('bbKit', kit);
     localStorage.setItem('bbCourt', court);
+    localStorage.setItem('bbCourts', JSON.stringify([...ownedCourts]));
     localStorage.setItem('bbLook', look);
     localStorage.setItem('bbBalls', JSON.stringify([...ownedBalls]));
   }catch(e){}
@@ -207,7 +218,7 @@ function settleRun(prevBest){
   let newCourt = null, newKit = null;
   for(const r of beaten){
     gain += RIVAL_BONUS; parts.push(['BEAT ' + r.name, RIVAL_BONUS]);
-    if(r.court) newCourt = r.court;
+    if(r.court && !ownedCourts.has(r.court)){ ownedCourts.add(r.court); newCourt = r.court; }
     if(r.kit && !ownedKits.has(r.kit)){ ownedKits.add(r.kit); newKit = r.kit; }
   }
   // missions were paid as they were completed; list them so the total on screen matches the wallet
@@ -534,6 +545,7 @@ function modalOpen(){
 function courtPicture(pic, id){
   const b = pic.getContext('2d'), P = (COURTS[id] || COURTS.rooftop).paint;
   const k = pic.width / W;
+  const stars = bgStars;            // the painters set this for the live backdrop; a thumbnail must not change it
   b.setTransform(1, 0, 0, 1, 0, 0); b.clearRect(0, 0, pic.width, pic.height);
   for(const f of [P ? P.sky : paintSky, P ? P.far : paintFarCity, P ? P.near : paintNearCity, P ? P.court : paintCourt]){
     b.save();
@@ -541,6 +553,7 @@ function courtPicture(pic, id){
     try{ f(b, false); }catch(e){}
     b.restore();
   }
+  bgStars = stars;
 }
 let unlockTimer = 0;
 function queueUnlock(newCourt, newKit){
