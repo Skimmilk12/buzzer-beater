@@ -515,6 +515,19 @@ function popup(text, x, y, color, size, screen){
       if(!hit) break;
       y = hit.y + hit.size*0.25 + size*0.8 + 4;
     }
+  } else if(performance.now() < bannerUntil){
+    // a basket scored while the announcement card is up: its lines start under the card, not on top of it (looks only)
+    hudRects();
+    const minY = bannerBottom + size*0.8 + 52;
+    if(y < minY){
+      y = minY;
+      for(let guard=0; guard<4; guard++){
+        const hit = popups.find(p => !p.scr && p.t < 0.5 && Math.abs(p.x - x) < 240
+          && y - size*0.8 < p.y + p.size*0.25 && y + size*0.25 > p.y - p.size*0.8);
+        if(!hit) break;
+        y = hit.y + hit.size*0.25 + size*0.8 + 4;
+      }
+    }
   }
   popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr });
 }
@@ -574,7 +587,8 @@ function startGame(m){
 }
 
 function gradeFor(s){
-  return s>=500 ? ['S','LEGEND'] : s>=350 ? ['A','MVP'] : s>=220 ? ['B','ALL-STAR']
+  // set against the simulated players: a clumsy thumb lands around 200, an average one 380, a skilled one 640
+  return s>=650 ? ['S','LEGEND'] : s>=400 ? ['A','MVP'] : s>=260 ? ['B','ALL-STAR']
        : s>=100 ? ['C','STARTER'] : ['D','ROOKIE'];
 }
 
