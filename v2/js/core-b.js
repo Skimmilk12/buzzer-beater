@@ -75,18 +75,24 @@ const Portal = {
       else if(!AudioFX.muted){
         // read the LIVE mute state — a player who muted mid-ad stays muted
         AudioFX.master.gain.value = 0.8;
-        AudioFX.ctx.resume();
+        if(state !== 'pause') AudioFX.ctx.resume();   // a paused game stays silent until it is resumed
       }
     };
     // While an ad is up the game will not restart. If the portal never reports back (a blocked or lost ad),
     // let go after a few seconds so the player is never stuck on the result screen.
-    let guard = 0, started = false;
-    const done = () => { clearTimeout(guard); this.lastAdAt = performance.now(); this.adActive = false; hush(false); };
+    let guard = 0, started = false, finished = false;
+    const done = () => { if(finished) return; finished = true; clearTimeout(guard); this.lastAdAt = performance.now(); this.adActive = false; hush(false); };
     try{
       this.adActive = true;
       guard = setTimeout(() => { if(!started) done(); }, 6000);
       this.sdk.ad.requestAd('midgame', {
-        adStarted: () => { started = true; clearTimeout(guard); guard = setTimeout(done, 120000); hush(true); },
+        adStarted: () => {
+          // an ad that shows up late, after the wait was given up on, must not play over a live game
+          started = true; finished = false; clearTimeout(guard);
+          this.adActive = true;
+          if(state === 'play') togglePause();
+          guard = setTimeout(done, 120000); hush(true);
+        },
         adFinished: () => { this.runsSinceAd = 0; done(); },
         adError: done,
       });

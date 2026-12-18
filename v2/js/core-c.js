@@ -240,16 +240,15 @@ function goTitle(){
    so fall back to the old select-and-copy way before giving up. */
 function copyText(txt){
   const oldWay = () => {
+    const ta = document.createElement('textarea');
     try{
-      const ta = document.createElement('textarea');
       ta.value = txt; ta.setAttribute('readonly', '');
       ta.style.cssText = 'position:fixed;left:-999px;top:0;opacity:0';
       document.body.appendChild(ta);
       ta.select(); ta.setSelectionRange(0, txt.length);
-      const ok = document.execCommand('copy');
-      ta.remove();
-      return ok;
+      return document.execCommand('copy');
     }catch(e){ return false; }
+    finally{ ta.remove(); }   // never leave it behind: a focused text box would swallow the game's keys
   };
   const say = ok => ok ? addToast('📋 COPIED', 'go talk trash') : addToast('COULD NOT COPY', 'this browser blocked it');
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => say(true), () => say(oldWay()));
