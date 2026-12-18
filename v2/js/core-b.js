@@ -1,0 +1,1102 @@
+/* ── game state ────────────────────────────────────────── */
+let state = 'title';            // title | play | pause | over
+let mode = 'classic';           // classic | daily
+let score = 0, clock = START_CLOCK, streak = 0;
+let attempts = 0, makes = 0, swishes = 0, bbCount = 0, bestStreak = 0, banks = 0;
+let threes = 0, goldens = 0, swishStreak = 0, pbCrossed = false, rattleT = 0;
+let flashT = 0, flashDur = 0.12, flashPeak = 0.4, skyTintA = 0, emberAcc = 0;
+let skyTintGrad = null;
+let bbCinema = false, bbCinemaAmt = 0, bbHeroT = 0, bbExplode = false, sirenT = 0;
+const bbZoom = { x: 0, y: 0 };
+let bestShot = null, replayT = 0;   // the run's most spectacular make, replayed on game over
+let ambient = null;                 // twinkle stars, flickering windows, clouds, the occasional bird
+function buildAmbient(){
+  ambient = { stars: [], wins: [], clouds: [], flyer: null, nextFlyer: 25 + Math.random()*25 };
+  for(let i=0;i<16;i++) ambient.stars.push({ x: Math.random()*W, y: Math.random()*FLOOR*0.38, sp: 1 + Math.random()*2, ph: Math.random()*6.3 });
+  for(let i=0;i<10;i++) ambient.wins.push({ x: Math.random()*W, y: FLOOR - 16 - Math.random()*68, sp: 0.4 + Math.random()*1.2, ph: Math.random()*6.3 });
+  for(let i=0;i<3;i++) ambient.clouds.push({ x: Math.random()*W, y: 30 + Math.random()*FLOOR*0.28, spd: 2 + Math.random()*4, sc: 0.7 + Math.random()*0.8 });
+}
+const fireworks = [];   // queued skyline bursts {x, y, t}
+function applyFireClass(){
+  const t = fxTier();
+  stage.classList.toggle('fire', t === 1);
+  stage.classList.toggle('fire2', t >= 2);
+}
+let best = 0, bestDaily = 0;
+try{
+  best = parseInt(localStorage.getItem('buzzerBeaterHigh')) || 0;
+  bestDaily = parseInt(localStorage.getItem('bbDaily-' + dailyKey())) || 0;
+}catch(e){}
+bestEl.textContent = best;
+/* keep the daily best honest if the page lives past midnight */
+let bestDailyDay = dailyKey(), runDailyKey = dailyKey();
+function syncBestDaily(){
+  const k = dailyKey();
+  if(k !== bestDailyDay){
+    bestDailyDay = k;
+    try{
+      bestDaily = parseInt(localStorage.getItem('bbDaily-' + k)) || 0;
+      missionsDone = new Set(JSON.parse(localStorage.getItem('bbMissions-' + k) || '[]'));
+    }catch(e){ bestDaily = 0; missionsDone = new Set(); }
+  }
+}
+
+/* the live home of the game — every share card carries this link.
+   Portal builds (CrazyGames/Poki) blank this out: portals forbid external links. */
+const SHARE_URL = 'https://skimmilk12.github.io/buzzer-beater/';
+
+/* Portal adapter: every method is a safe no-op unless a portal SDK is present.
+   The portal build variant injects the SDK script tag; this facade activates
+   itself only when it finds one. Pages/itch/local builds are untouched. */
+const Portal = {
+  active: false, sdk: null, lastAdAt: 0, runsSinceAd: 0, adActive: false,
+  async init(){
+    if(!(window.CrazyGames && window.CrazyGames.SDK)) return;
+    try{
+      await window.CrazyGames.SDK.init();
+      this.sdk = window.CrazyGames.SDK;
+      this.active = true;
+      try{ this.sdk.game.loadingStop(); }catch(e){}
+    }catch(e){ this.active = false; }
+  },
+  gameplayStart(){ if(this.active) try{ this.sdk.game.gameplayStart(); }catch(e){} },
+  gameplayStop(){ if(this.active) try{ this.sdk.game.gameplayStop(); }catch(e){} },
+  happy(){ if(this.active) try{ this.sdk.game.happytime(); }catch(e){} },
+  // interstitial between runs: never before run 3, never more than once per 2 minutes
+  maybeMidgame(){
+    if(!this.active) return;
+    this.runsSinceAd++;
+    if(this.runsSinceAd < 3 || performance.now() - this.lastAdAt < 120000) return;
+    const hush = on => {
+      AudioFX.adHush = on;
+      if(!AudioFX.ctx) return;
+      if(on){ AudioFX.master.gain.value = 0; AudioFX.ctx.suspend(); }
+      else if(!AudioFX.muted){
+        // read the LIVE mute state — a player who muted mid-ad stays muted
+        AudioFX.master.gain.value = 0.8;
+        AudioFX.ctx.resume();
+      }
+    };
+    try{
+      this.adActive = true;
+      this.sdk.ad.requestAd('midgame', {
+        adStarted: () => hush(true),
+        adFinished: () => { this.lastAdAt = performance.now(); this.runsSinceAd = 0; this.adActive = false; hush(false); },
+        adError: () => { this.lastAdAt = performance.now(); this.adActive = false; hush(false); },
+      });
+    }catch(e){ this.adActive = false; hush(false); }
+  }
+};
+
+/* quarters & modifiers — every modifier preserves the band promise:
+   a release inside the band is ALWAYS a swish */
+const MOD_POOL = ['WIND','DOUBLE_RIM','HURRY_UP','SNIPER','FLICKER'];
+const MOD_INFO = {
+  WIND:       { title:'BREEZE PICKS UP', sub:'watch the flag — the band compensates' },
+  DOUBLE_RIM: { title:'DOUBLE RIM',      sub:'no friendly bounces off the iron' },
+  HURRY_UP:   { title:'HURRY UP',        sub:'the meter is sprinting' },
+  SNIPER:     { title:'SNIPER',          sub:'half the band, all the trust' },
+  FLICKER:    { title:'FLICKER',         sub:'rooftop lights acting up' },
+};
+let quarter = 1, qModifiers = [], activeMods = [], wind = 0, goldenHoop = false, attemptsSinceBanner = 99;
+let hoop2 = null;   // twin-hoop possessions: a safe 2 and a deep 3 — power picks the shot
+const fadingHoops = [];   // replaced twin hoops fading out (so makes don't blink the hoop away)
+function shuffleMods(){
+  const p = MOD_POOL.slice();
+  for(let i=p.length-1;i>0;i--){ const j = (rng()*(i+1))|0; [p[i],p[j]] = [p[j],p[i]]; }
+  return p;
+}
+
+/* badges & ball skins */
+const SKINS = {
+  default:{ name:'PEBBLE',  c:['#ff9d52','#ed6a1f','#c44d10'], seam:'rgba(60,20,8,0.8)',     trail:'#ffb000' },
+  splash: { name:'SPLASH',  c:['#7ef3f6','#2de2e6','#0e8fa3'], seam:'rgba(8,50,60,0.8)',     trail:'#2de2e6' },
+  gold:   { name:'PAYDAY',  c:['#ffe98a','#ffb000','#b87400'], seam:'rgba(90,60,0,0.85)',    trail:'#ffd23f' },
+  inferno:{ name:'INFERNO', c:['#ff9d52','#ff2e63','#8f0f33'], seam:'rgba(70,5,25,0.85)',    trail:'#ff2e63' },
+  galaxy: { name:'GALAXY',  c:['#b78cff','#6b2fd6','#2a1060'], seam:'rgba(220,200,255,0.5)', trail:'#b78cff' },
+  eight:  { name:'8-BALL',  c:['#5a5a66','#22222a','#0a0a0e'], seam:'rgba(230,230,240,0.7)', trail:'#cfd6ff' },
+  prism:  { name:'PRISM',   c:['#ffffff','#e0e0e0','#9a9aa8'], seam:'rgba(40,40,40,0.6)',    trail:'PRISM' },
+};
+const BADGES = [
+  { id:'splash',  icon:'💦', name:'SPLASH ARTIST',  desc:'8 swishes in one run' },
+  { id:'gold',    icon:'🚨', name:'CLUTCH GENE',    desc:'hit a buzzer beater' },
+  { id:'inferno', icon:'🔥', name:'EN FUEGO',       desc:'reach a 5 streak' },
+  { id:'galaxy',  icon:'🌌', name:'CENTURY CLUB',   desc:'score 100 in a run' },
+  { id:'eight',   icon:'🎱', name:'DOUBLE OT',      desc:'2 buzzer beaters in one run' },
+  { id:'prism',   icon:'👑', name:'ROOFTOP LEGEND', desc:'score 300 in a run' },
+];
+let unlocked = new Set(), skin = 'default';
+try{
+  unlocked = new Set(JSON.parse(localStorage.getItem('bbBadges') || '[]'));
+  skin = localStorage.getItem('bbSkin') || 'default';
+}catch(e){}
+if(skin !== 'default' && !unlocked.has(skin)) skin = 'default';
+
+/* first-visit onboarding: straight into a gentle first run, no reading */
+let firstVisit = true;
+try{ firstVisit = !localStorage.getItem('bbPlayed'); }catch(e){}
+/* warm-up: a first-ever run opens with the clock held until three shots drop.
+   The band is wider and the meter slows inside it, so the first shot is nearly
+   unmissable — then the same run simply carries on with the clock running. */
+let tut = null, tutSeen = false;
+try{ tutSeen = !!localStorage.getItem('bbTut'); }catch(e){}
+const TUT_MAKES = 3, TUT_TRIES = 8;
+function tutShot(made){
+  tut.tries++;
+  if(made) tut.makes++;
+  if(tut.makes >= TUT_MAKES || tut.tries >= TUT_TRIES){ endTut(); return; }
+  const left = TUT_MAKES - tut.makes;
+  tut.note = made ? (left === 1 ? 'ONE MORE!' : 'NICE! ' + left + ' MORE')
+           : (tut.off < 0 ? 'TOO SOFT' : 'TOO HARD') + ' — LET GO IN THE TEAL';
+  tut.noteT = 1.7;
+}
+function endTut(){
+  tut = null; tutSeen = true;
+  try{ localStorage.setItem('bbTut', '1'); }catch(e){}
+  clock = START_CLOCK;
+  showBanner('GAME ON', 'the clock is running — every make adds time');
+  AudioFX.brassHit(0, [146.83, 220, 293.66], 0.35, 0.2, { sub:73.42, subVol:0.1 });
+  AudioFX.swell(0.16);
+  clockCell.classList.remove('gain'); void clockCell.offsetWidth; clockCell.classList.add('gain');
+}
+
+/* daily streak (Duolingo model: one auto shield per week) */
+let dailyStreak = { count:0, last:'', shieldWeek:'' };
+try{ dailyStreak = JSON.parse(localStorage.getItem('bbStreak') || '{"count":0,"last":"","shieldWeek":""}'); }catch(e){}
+function dayKeyOffset(off){
+  const d = new Date(); d.setDate(d.getDate() + off);
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function weekKey(){
+  const d = new Date(), j = new Date(d.getFullYear(), 0, 1);
+  return d.getFullYear() + '-' + Math.ceil((((d - j) / 86400000) + j.getDay() + 1) / 7);
+}
+function bumpDailyStreak(day){
+  const today = day || dailyKey();
+  if(dailyStreak.last === today) return;
+  if(dailyStreak.last === dayKeyOffset(-1) || dailyStreak.count === 0){
+    dailyStreak.count = dailyStreak.last === dayKeyOffset(-1) ? dailyStreak.count + 1 : 1;
+  } else if(dailyStreak.last === dayKeyOffset(-2) && dailyStreak.shieldWeek !== weekKey()){
+    dailyStreak.shieldWeek = weekKey();
+    dailyStreak.count++;
+    addToast('🛡 STREAK SHIELD', 'missed day covered — one per week');
+  } else {
+    dailyStreak.count = 1;
+  }
+  dailyStreak.last = today;
+  try{ localStorage.setItem('bbStreak', JSON.stringify(dailyStreak)); }catch(e){}
+  if(dailyStreak.count > 1) addToast('🔥 ' + dailyStreak.count + '-DAY STREAK', 'come back tomorrow');
+}
+
+/* three rotating daily missions — same three for every player on Earth */
+const MISSION_POOL = [
+  { id:'swish6',  txt:'Swish 6 in one run',        check: s => s.swishes >= 6 },
+  { id:'bank2',   txt:'Bank 2 shots in one run',   check: s => s.banks >= 2 },
+  { id:'bb1',     txt:'Hit a buzzer beater',       check: s => s.bbCount >= 1 },
+  { id:'score80', txt:'Score 80 in a run',         check: s => s.score >= 80 },
+  { id:'streak6', txt:'Run a 6 streak',            check: s => s.bestStreak >= 6 },
+  { id:'three4',  txt:'Make 4 threes in one run',  check: s => s.threes >= 4 },
+  { id:'q3',      txt:'Reach the 3rd quarter',     check: s => s.quarter >= 3 },
+  { id:'gold1',   txt:'Cash a golden hoop',        check: s => s.goldens >= 1 },
+];
+function todaysMissions(day){
+  const r = mulberry32(hashSeed('missions-' + (day || dailyKey())));
+  const pool = MISSION_POOL.slice(), out = [];
+  for(let i=0;i<3;i++) out.push(pool.splice((r()*pool.length)|0, 1)[0]);
+  return out;
+}
+let missionsDone = new Set(), stars = 0;
+try{
+  missionsDone = new Set(JSON.parse(localStorage.getItem('bbMissions-' + dailyKey()) || '[]'));
+  stars = parseInt(localStorage.getItem('bbStars')) || 0;
+}catch(e){}
+function checkMissions(day){
+  const k = day || dailyKey();
+  const s = { swishes, banks, bbCount, score, bestStreak, threes, goldens, quarter };
+  for(const m of todaysMissions(k)){
+    if(!missionsDone.has(m.id) && m.check(s)){
+      missionsDone.add(m.id);
+      stars++;
+      addCoins(MISSION_COINS);
+      try{
+        localStorage.setItem('bbMissions-' + k, JSON.stringify([...missionsDone]));
+        localStorage.setItem('bbStars', String(stars));
+      }catch(e){}
+      addToast('⭐ MISSION — ' + m.txt, '+' + MISSION_COINS + ' coins');
+    }
+  }
+  renderMissions();
+}
+function renderMissions(){
+  const el = $('missionList');
+  el.innerHTML = '';
+  const ms = todaysMissions();
+  let done = 0;
+  for(const m of ms){
+    if(missionsDone.has(m.id)) done++;
+    const row = document.createElement('div');
+    row.className = 'mission' + (missionsDone.has(m.id) ? ' done' : '');
+    row.textContent = (missionsDone.has(m.id) ? '✓ ' : '○ ') + m.txt;
+    el.appendChild(row);
+  }
+  $('missionCount').textContent = done + '/' + ms.length;
+  $('starCount').textContent = stars > 0 ? '· ⭐ ' + stars : '';
+}
+
+function award(id){
+  if(unlocked.has(id)) return;
+  unlocked.add(id);
+  try{ localStorage.setItem('bbBadges', JSON.stringify([...unlocked])); }catch(e){}
+  const b = BADGES.find(x => x.id === id);
+  addToast(b.icon + ' BADGE — ' + b.name, 'new ball unlocked: ' + SKINS[id].name);
+  renderBadgeWall();
+}
+function checkBadges(){
+  if(swishes >= 8) award('splash');
+  if(bbCount >= 1) award('gold');
+  if(bbCount >= 2) award('eight');
+  if(bestStreak >= 5) award('inferno');
+  if(score >= 100) award('galaxy');
+  if(score >= 300) award('prism');
+}
+function addToast(title, sub){
+  const t = document.createElement('div');
+  t.className = 'toast';
+  const b = document.createElement('b'); b.textContent = title; t.appendChild(b);
+  if(sub){ const s = document.createElement('span'); s.textContent = sub; t.appendChild(s); }
+  $('toasts').appendChild(t);
+  setTimeout(()=> t.classList.add('out'), 2800);
+  setTimeout(()=> t.remove(), 3300);
+}
+/* the locker itself lives in meta.js */
+
+let charging = false, chargeT = 0, chargeP = 0, chargeSrc = null;
+let bbAttempt = false, hornDone = false;
+let timeScale = 1, slowmoTarget = 1, freezeT = 0;
+let shakeT = 0, shakeMag = 0;
+let jumpT = 0;
+let netSway = 0, netT = 0, netSnapAmt = 0;
+let overAt = 0, prevPauseState = 'play';
+
+const hoop = { x:560, ry:250, tx:560, try:250 };
+let ball = null;
+const deadBalls = [], particles = [], popups = [];
+
+function newBall(){
+  ball = { x:LX, y:LY+20, vx:0, vy:0, held:true, scored:false, touched:false, board:false,
+           rot:0, air:0, trail:[], alpha:1, bounces:0, deadT:0, emitAcc:0, tgt:null, wax:0,
+           snapped:false, nearMiss:false, squashT:0 };
+}
+newBall();
+
+function moveHoop(){
+  // exactly six rng draws per possession, mapped through the layout —
+  // the daily stays deterministic on every device and orientation
+  const u1 = rng(), u2 = rng(), u3 = rng(), u4 = rng(), u5 = rng(), u6 = rng();
+  const span = L.hoopX[1] - L.hoopX[0];
+  let nx = L.hoopX[0] + u1*span;
+  let guard = 0;
+  while(Math.abs(nx - hoop.tx) < L.minMove && guard++ < 5){
+    nx = L.hoopX[0] + ((nx - L.hoopX[0] + span*0.37) % span);
+  }
+  hoop.tx = nx;
+  hoop.try = L.hoopY[0] + u2*(L.hoopY[1]-L.hoopY[0]);
+  if(hoop2){
+    if(hoop2.alpha === undefined) hoop2.alpha = 1;
+    fadingHoops.push(hoop2);
+    if(fadingHoops.length > 3) fadingHoops.shift();
+  }
+  hoop2 = null;
+  if(quarter >= 2 && u3 < 0.35){
+    // twin possession: near safe 2 + deep 3, separated so both arcs are clean
+    hoop.tx = L.nearX[0] + u1*(L.nearX[1]-L.nearX[0]);
+    hoop.try = L.nearY[0] + u2*(L.nearY[1]-L.nearY[0]);
+    hoop2 = { tx: L.deepX[0] + u4*(L.deepX[1]-L.deepX[0]),
+              try: L.deepY[0] + u5*(L.deepY[1]-L.deepY[0]), alpha: 0 };
+    hoop2.x = hoop2.tx; hoop2.ry = hoop2.try;
+    popup('PICK YOUR SHOT', W/2, H*0.28, '#ffe9d6', 22);
+  }
+  wind = activeMods.includes('WIND') ? (u6 < 0.5 ? -1 : 1)*(45 + ((u6*7) % 1)*70) : 0;
+  goldenHoop = !hoop2 && streak > 0 && streak % 4 === 0;   // heat check: every 4th straight make
+  if(goldenHoop){
+    popup('HEAT CHECK!', hoop.tx, hoop.try-70, '#ffd23f', 30);
+    [880, 1108.73, 1318.51].forEach((f, i) =>
+      setTimeout(() => { if(AudioFX.ctx && !AudioFX.muted) AudioFX.beep(f, 0.08, 'triangle', 0.05); }, i*60));
+  }
+}
+
+/* shot math: angle adapts to the look, power is the player's job.
+   Aim uses the hoop's destination (tx/try) so shots released while the
+   hoop is still sliding land where it settles. */
+function shotAngle(d, h){
+  if(h/d > 1.2){
+    // hoop nearly overhead (portrait): a capped angle would graze the rim at
+    // apex, so construct the arc from a guaranteed 100px apex clearance —
+    // rise to h+M, drift d horizontally, drop M into the center
+    const M = 100;
+    const vy0 = Math.sqrt(2*GRAV*(Math.max(h, 0) + M));
+    const tFlight = vy0/GRAV + Math.sqrt(2*M/GRAV);
+    return Math.atan2(vy0, d/tFlight);
+  }
+  return clamp(0.96 + (h/d)*0.55, 1.03, L.angMax);
+}
+/* numeric solve (with wind) for the speed that drops the ball dead-center.
+   Simulated with the same integrator as the live ball, so the band promise
+   holds under every modifier. Cached per (hoop, wind). */
+let vCacheMap = {};
+function tgtX(tg){ return tg.tx !== undefined ? tg.tx : tg.x; }
+function tgtY(tg){ return tg.try !== undefined ? tg.try : tg.ry; }
+function requiredV(tg){
+  tg = tg || hoop;
+  const tx = tgtX(tg), ty = tgtY(tg);
+  const key = tx.toFixed(1)+','+ty.toFixed(1)+','+wind.toFixed(1);
+  if(vCacheMap[key] !== undefined) return vCacheMap[key];
+  const d = Math.max(60, tx - LX), h = LY - ty + 4;
+  const th = shotAngle(d, h);
+  const cs = Math.cos(th), sn = Math.sin(th);
+  const f = v => {
+    let x = LX, y = LY, vx = v*cs, vy = -v*sn;
+    const sdt = 0.004;
+    for(let i=0;i<700;i++){
+      const py = y;
+      vy += GRAV*sdt; vx += wind*sdt; x += vx*sdt; y += vy*sdt;
+      if(vy > 0 && py <= ty && y > ty) return x - tx;
+      if(y > FLOOR + 100) break;
+    }
+    return -9999;
+  };
+  let lo = VMIN, hi = VMAX*1.15;
+  for(let i=0;i<22;i++){ const m = (lo+hi)/2; if(f(m) < 0) lo = m; else hi = m; }
+  if(Object.keys(vCacheMap).length > 24) vCacheMap = {};
+  vCacheMap[key] = (lo+hi)/2;
+  return vCacheMap[key];
+}
+function perfectP(tg){ return clamp((requiredV(tg)-VMIN)/(VMAX-VMIN), 0.02, 0.98); }
+function bandTol(){
+  let t = Math.max(0.016, 0.048 - score*0.00025);
+  if(tut) t *= 1.7;
+  if(activeMods.includes('SNIPER')) t *= 0.5;
+  return t;
+}
+function chargeDur(){
+  let d = Math.max(0.42, 0.9 - score*0.003);
+  if(activeMods.includes('HURRY_UP')) d *= 0.62;
+  d *= Math.pow(0.95, Math.max(0, quarter-4));   // crunch time never plateaus
+  return Math.max(0.28, d);
+}
+function pingpong(t){ t = t % 2; return t < 1 ? t : 2 - t; }
+function multFor(s){ return s>=7?5 : s>=5?4 : s>=3?3 : s>=2?2 : 1; }
+/* effect rarity tier: 0 cold, 1 ON FIRE(3), 2 EN FUEGO(5), 3 UNCONSCIOUS(7), 4 GOD MODE(10) */
+function fxTier(){ return streak>=10?4 : streak>=7?3 : streak>=5?2 : streak>=3?1 : 0; }
+
+/* pre-rendered glow/flame sprites: drawn with 'lighter' compositing.
+   Replaces all per-frame shadowBlur (the most expensive call on mid phones). */
+const FX = { flame: {}, glow: {}, prism: [] };
+function makeGlow(size, stops){
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(size/2, size/2, 1, size/2, size/2, size/2);
+  for(const [p, col] of stops) grad.addColorStop(p, col);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, size, size);
+  return c;
+}
+function buildFxSprites(){
+  FX.flame[1] = makeGlow(64, [[0,'rgba(255,230,170,0.9)'],[0.35,'rgba(255,140,66,0.55)'],[1,'rgba(255,46,99,0)']]);
+  FX.flame[2] = makeGlow(72, [[0,'rgba(255,250,220,0.95)'],[0.35,'rgba(255,210,63,0.6)'],[1,'rgba(255,140,66,0)']]);
+  FX.flame[3] = makeGlow(80, [[0,'rgba(240,250,255,0.95)'],[0.35,'rgba(140,200,255,0.6)'],[1,'rgba(45,120,255,0)']]);
+  for(let i=0;i<6;i++){
+    const h = i*60;
+    FX.prism.push(makeGlow(80, [[0,'rgba(255,255,255,0.95)'],[0.35,'hsla('+h+',95%,65%,0.6)'],[1,'hsla('+((h+40)%360)+',95%,55%,0)']]));
+  }
+  FX.glow.gold = makeGlow(64, [[0,'rgba(255,233,138,0.8)'],[0.4,'rgba(255,210,63,0.4)'],[1,'rgba(255,210,63,0)']]);
+  FX.glow.fire = makeGlow(64, [[0,'rgba(255,180,100,0.7)'],[0.4,'rgba(255,140,66,0.35)'],[1,'rgba(255,140,66,0)']]);
+  FX.glow.teal = makeGlow(64, [[0,'rgba(150,245,248,0.8)'],[0.4,'rgba(45,226,230,0.4)'],[1,'rgba(45,226,230,0)']]);
+  // soft cloud sprite: overlapping blobs
+  const cc = document.createElement('canvas');
+  cc.width = 200; cc.height = 70;
+  const cg = cc.getContext('2d');
+  for(const [bx2, by2, br] of [[60,42,30],[100,34,36],[140,44,28],[95,50,32]]){
+    const grad = cg.createRadialGradient(bx2, by2, 2, bx2, by2, br);
+    grad.addColorStop(0, 'rgba(72,48,120,0.55)');
+    grad.addColorStop(1, 'rgba(72,48,120,0)');
+    cg.fillStyle = grad;
+    cg.fillRect(0, 0, 200, 70);
+  }
+  FX.cloud = cc;
+}
+buildFxSprites();
+function ballFlameSprite(){
+  const t = fxTier();
+  if(goldenHoop && t >= 1) return FX.glow.gold;
+  if(t >= 4) return FX.prism[Math.floor(performance.now()/90) % 6];
+  return FX.flame[Math.min(t, 3)] || FX.flame[1];
+}
+
+/* ── particles & popups ────────────────────────────────── */
+function spawnParts(n, x, y, opt){
+  if(particles.length > 350) return;   // hard cap: stacked celebrations stay bounded
+  for(let i=0;i<n;i++){
+    const a = rand(0, Math.PI*2), sp = rand(opt.spMin||40, opt.spMax||220);
+    particles.push({
+      x, y,
+      vx: Math.cos(a)*sp + (opt.vx||0), vy: Math.sin(a)*sp + (opt.vy||0),
+      g: opt.g!==undefined?opt.g:600,
+      life: 0, max: rand(opt.lifeMin||0.35, opt.lifeMax||0.8),
+      size: rand(opt.szMin||2, opt.szMax||5),
+      color: opt.colors[(Math.random()*opt.colors.length)|0],
+      shape: opt.shape||'circle', rot: rand(0,6.3), vr: rand(-9,9)
+    });
+  }
+}
+function ring(x, y, color){
+  particles.push({ x, y, vx:0, vy:0, g:0, life:0, max:0.45, size:6, color, shape:'ring', rot:0, vr:0 });
+}
+function popup(text, x, y, color, size, screen){
+  size = size || 30;
+  // clamp inside the canvas so hoop-anchored popups never clip at the edges
+  ctx.font = size + 'px Bungee, "Arial Black", sans-serif';
+  const hw = ctx.measureText(text).width/2 + 8;
+  // v2: centred announcements stay in screen space; everything else rides the camera
+  const scr = screen === undefined ? Math.abs(x - W/2) < 1 : !!screen;
+  popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr });
+}
+function shake(mag){ shakeMag = Math.max(shakeMag, mag); shakeT = 0.35; }
+
+/* ── core flow ─────────────────────────────────────────── */
+function startGame(m){
+  if(m) mode = m;
+  const lm = pickLayoutMode();
+  if(lm !== LMODE) applyLayout(lm);
+  syncBestDaily();
+  runDailyKey = dailyKey();
+  rng = mulberry32(mode === 'daily' ? hashSeed('bb-' + runDailyKey) : (Math.random()*2**31)|0);
+  qModifiers = shuffleMods();
+  quarter = 1; activeMods = []; wind = 0; hoop2 = null; goldenHoop = false;
+  fadingHoops.length = 0;
+  attemptsSinceBanner = 99; banks = 0; vCacheMap = {};
+  threes = 0; goldens = 0; swishStreak = 0; pbCrossed = false; rattleT = 0;
+  bestEl.textContent = mode === 'daily' ? bestDaily : best;
+  $('bestLabel').textContent = mode === 'daily' ? 'TODAY' : 'BEST';
+  score = 0; clock = START_CLOCK; streak = 0;
+  runStartBest = mode === 'daily' ? bestDaily : best;
+  stage.classList.remove('trayOpen');
+  attempts = 0; makes = 0; swishes = 0; bbCount = 0; bestStreak = 0;
+  bbAttempt = false; hornDone = false;
+  timeScale = 1; slowmoTarget = 1; freezeT = 0;
+  charging = false; chargeT = 0; chargeP = 0; chargeSrc = null;
+  deadBalls.length = 0; particles.length = 0; popups.length = 0;
+  hoop.x = hoop.tx = L.firstHoop[0]; hoop.ry = hoop.try = L.firstHoop[1];
+  newBall();
+  state = 'play';
+  tut = (firstVisit && !tutSeen && mode === 'classic') ? { makes:0, tries:0, note:'', noteT:0, off:0 } : null;
+  stage.classList.remove('fire','fire2','siren','urgent');
+  if(nightMode || paintedCourt !== court){ nightMode = false; paintBackdrop(); }
+  skyTintA = 0; flashT = 0; emberAcc = 0; fireworks.length = 0;
+  bbCinema = false; bbCinemaAmt = 0; bbHeroT = 0; bbExplode = false; sirenT = 0;
+  bestShot = null; replayT = 0;
+  AudioFX.muffle(false, true);
+  if(AudioFX.ctx && !AudioFX.muted) AudioFX.master.gain.setTargetAtTime(0.8, AudioFX.ctx.currentTime, 0.02);
+  $('titleOverlay').classList.add('hidden');
+  $('overOverlay').classList.add('hidden');
+  $('pauseOverlay').classList.add('hidden');
+  $('qBanner').classList.remove('show');
+  stage.classList.add('playing');
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  Portal.gameplayStart();
+  Music.setIntensity(0);
+  AudioFX.crowdBase(0.045);
+}
+
+function gradeFor(s){
+  return s>=300 ? ['S','LEGEND'] : s>=200 ? ['A','MVP'] : s>=120 ? ['B','ALL-STAR']
+       : s>=60 ? ['C','STARTER'] : ['D','ROOKIE'];
+}
+
+function shareText(){
+  const [g, name] = gradeFor(score);
+  // spoiler-free run story, Wordle-style: quarters survived, fire, sirens
+  const qReached = Math.max(1, Math.floor(makes/6) + 1);
+  const story = '🟧'.repeat(Math.min(qReached - 1, 8)) + '🟥 Q' + qReached
+    + (bestStreak >= 3 ? ' · 🔥' + bestStreak : '')
+    + (bbCount > 0 ? ' · ' + '🚨'.repeat(Math.min(bbCount, 5)) : '');
+  const lines = [
+    '🏀 BUZZER BEATER — ' + (mode==='daily' ? 'Daily ' + dailyLabel() : 'Classic'),
+    score + ' PTS · ' + name,
+    story,
+    makes + '/' + attempts + ' FG · ' + swishes + ' swishes',
+    'beat that.'
+  ];
+  if(SHARE_URL) lines.push(SHARE_URL);
+  return lines.join('\n');
+}
+
+function endGame(){
+  state = 'over';
+  overAt = performance.now();
+  Portal.gameplayStop();
+  Portal.maybeMidgame();
+  window.dispatchEvent(new Event('resize'));   // settle any mid-run orientation change now
+  charging = false;
+  AudioFX.chargeStop();
+  AudioFX.crowdBase(0.02);
+  Music.setIntensity(2);
+  AudioFX.muffle(false);
+  if(AudioFX.ctx && !AudioFX.muted) AudioFX.master.gain.setTargetAtTime(0.8, AudioFX.ctx.currentTime, 0.05);
+  bbCinema = false; bbExplode = false; bbHeroT = 0;
+  streak = 0;   // a buzzer-held ending must go cold like a miss does
+  stage.classList.remove('fire','fire2','siren','urgent');
+  if(nightMode){ nightMode = false; paintBackdrop(); }
+  checkBadges(true);
+  checkMissions(runDailyKey);
+  if(mode === 'daily') bumpDailyStreak(runDailyKey);
+  if(firstVisit){
+    firstVisit = false;
+    try{ localStorage.setItem('bbPlayed', '1'); }catch(e){}
+    $('firstCta').style.display = 'none';
+  }
+  const chasing = mode === 'daily' ? bestDaily : best;
+  const prevBest = best;
+  let isRecord;
+  if(mode === 'daily'){
+    isRecord = score > bestDaily;
+    if(isRecord){
+      bestDaily = score;
+      try{ localStorage.setItem('bbDaily-' + runDailyKey, String(bestDaily)); }catch(e){}
+      bestEl.textContent = bestDaily;
+    }
+  } else {
+    isRecord = score > best;
+    if(isRecord){
+      best = score;
+      try{ localStorage.setItem('buzzerBeaterHigh', String(best)); }catch(e){}
+      bestEl.textContent = best;
+    }
+  }
+  if(isRecord && score > 0){
+    // the one reserved over-the-top celebration: new personal best only
+    spawnParts(110, W/2, H*0.4, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ffd23f'],
+      shape:'rect', spMin:120, spMax:420, vy:-200, g:700, lifeMin:1.1, lifeMax:2.2, szMin:3, szMax:8 });
+    shake(12);
+    AudioFX.swell(0.3);
+    AudioFX.jingle(5, 8);
+    setTimeout(() => { if(AudioFX.ctx) AudioFX.jingle(5, 12); }, 260);
+    // skyline fireworks show, queued in tickGame (pause-safe, plays behind the overlay)
+    for(let i=0;i<5;i++) fireworks.push({ x: rand(W*0.1, W*0.9), y: rand(H*0.12, H*0.3), t: 0.3 + i*0.5 });
+  }
+  stage.classList.remove('trayOpen');
+  const payout = settleRun(prevBest);
+  const gap = chasing - score;
+  $('soClose').textContent =
+      (!isRecord && gap === 0 && chasing > 0) ? 'TIED YOUR BEST'
+    : (!isRecord && gap > 0 && gap <= 15) ? 'SO CLOSE — ' + gap + ' OFF YOUR BEST'
+    : '';
+  // a run that dies in the 1st quarter gets one line of coaching: why it ended, how to go further
+  const toQ2 = MAKES_PER_Q - makes;
+  $('overTip').innerHTML = (toQ2 <= 0 || (mode === 'classic' && makes > 0)) ? ''
+    : makes === 0 ? 'CATCH THE <b>TEAL BAND</b> FOR A SURE SWISH · EVERY MAKE <b>ADDS TIME</b>'
+    : 'EVERY MAKE <b>ADDS TIME</b> · ' + toQ2 + ' MORE ' + (toQ2 === 1 ? 'MAKE' : 'MAKES') + ' TO REACH THE <b>2ND QUARTER</b>';
+  const [g, name] = gradeFor(score);
+  $('gradeLine').textContent = name;
+  $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY — ' + dailyLabel() : 'FINAL';
+  $('finalScoreEl').textContent = score;
+  $('newRecord').style.display = isRecord && score>0 ? 'block' : 'none';
+  $('newRecord').textContent = mode === 'daily' ? "★ TODAY'S BEST ★" : '★ NEW SEASON HIGH ★';
+  $('stFg').textContent = makes + '/' + attempts;
+  $('stSw').textContent = swishes;
+  $('stRun').textContent = bestStreak;
+  $('stBb').textContent = bbCount;
+  $('overOverlay').classList.toggle('replay', !!bestShot);
+  if(isRecord && score > 0){
+    // let the confetti play in the clear before the stats panel covers it
+    setTimeout(() => { if(state === 'over') $('overOverlay').classList.remove('hidden'); }, 650);
+  } else {
+    $('overOverlay').classList.remove('hidden');
+  }
+}
+
+function shoot(){
+  let v = VMIN + chargeP*(VMAX-VMIN);
+  // twin possessions: release power picks which hoop you're attacking
+  let tg = hoop;
+  if(hoop2 && Math.abs(v - requiredV(hoop2)) < Math.abs(v - requiredV(hoop))) tg = hoop2;
+  // the band is a promise: releases inside it snap to the perfect arc,
+  // so the score-based band shrink is the real difficulty curve. Snapped
+  // balls also bypass rim collision on the way in — the promise is
+  // mechanical, immune to wind/modifier solver error.
+  const offBand = Math.abs(chargeP - perfectP(tg));
+  const inBand = offBand <= bandTol();
+  if(inBand) v = requiredV(tg);
+  ball.snapped = inBand;
+  if(tut) tut.off = chargeP - perfectP(tg);
+  // just-missed-the-band shots get extra rim drama: loud clanks, rattle-outs,
+  // the honest near-miss that fuels "one more run"
+  ball.nearMiss = !inBand && offBand <= bandTol()*2.4;
+  const d = tgtX(tg) - LX, h = LY - tgtY(tg) + 4;
+  const th = shotAngle(Math.max(60,d), h);
+  ball.held = false;
+  ball.tgt = tg;
+  ball.wax = wind;
+  ball.rec = [];   // 60Hz flight recording for the best-shot replay
+  ball.x = LX; ball.y = LY;
+  ball.vx = v*Math.cos(th);
+  ball.vy = -v*Math.sin(th);
+  ball.air = 0;
+  attempts++;
+  attemptsSinceBanner++;
+  jumpT = 0.45;
+  charging = false;
+  AudioFX.chargeStop();
+  AudioFX.thump(0.12);
+  AudioFX.whoosh(chargeP);
+}
+
+const CALLOUTS = {2:'HEATING UP', 3:'ON FIRE!', 5:'EN FUEGO!', 7:'UNCONSCIOUS!', 10:'GOD MODE'};
+
+function resolveShot(made, swish, bank, tg, b){
+  tg = tg || hoop;
+  const hx = tg.x, hy = tg.ry;
+  if(made){
+    streak++;
+    celebT = 0.7; slumpT = 0;      // v2: the shooter reacts
+    bestStreak = Math.max(bestStreak, streak);
+    makes++; if(swish) swishes++; if(bank) banks++;
+    swishStreak = swish ? swishStreak + 1 : 0;
+    const mult = multFor(streak);
+    const deep = tgtX(tg) - LX > L.deepD;   // beyond the painted line: it's a three
+    const wasGolden = goldenHoop;
+    let pts = ((deep?3:2) + (swish?1:0) + (bank?1:0)) * mult;
+    let tBonus = (swish?5:4) + (streak>=3?1:0) + (wasGolden?2:0);
+    let wasBB = false;
+    if(bbAttempt){
+      wasBB = true; bbCount++;
+      pts *= 3; tBonus = 12;
+      // the hero frame: world frozen 0.45s, camera punches in on the hoop,
+      // sound stays underwater until the freeze breaks — then the explosion
+      freezeT = 0.45;
+      bbHeroT = 0.45;
+      bbZoom.x = hx; bbZoom.y = hy;
+      bbExplode = true;
+      if(AudioFX.ctx && !AudioFX.muted) AudioFX.master.gain.setTargetAtTime(0.35, AudioFX.ctx.currentTime, 0.05);
+      Portal.happy();   // the portal's celebration hook, reserved for the signature moment
+      popup('BUZZER BEATER!', W/2, H*0.37, '#ff2e63', 52);
+      popup('OVERTIME +12s', W/2, H*0.37+52, '#2de2e6', 26);
+      spawnParts(60, hx, hy, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ff8c42'],
+        shape:'rect', spMin:80, spMax:340, vy:-160, g:760, lifeMin:0.9, lifeMax:1.7, szMin:3, szMax:7 });
+      shake(16);
+      if(bbCount === 2){
+        showBanner('DOUBLE OVERTIME', "they can't hear you");
+        stage.classList.add('siren');
+        sirenT = 1.6;
+        for(let i=0;i<6;i++) AudioFX.brassHit(0.5 + i*0.22, [i%2 ? 660 : 880], 0.18, 0.09);
+      }
+    }
+    if(wasGolden){ pts *= 2; goldens++; }
+    if(deep) threes++;
+    score += pts;
+    if(!tut){
+      clock = Math.min(MAX_CLOCK, clock + tBonus);
+      // tie the "+Ns" pop to the clock itself: restart the flash on the time bar
+      clockCell.classList.remove('gain'); void clockCell.offsetWidth; clockCell.classList.add('gain');
+    }
+    hornDone = false;   // time is back on the clock — re-arm the horn
+    // crossing your own record mid-run is a moment — mark it once
+    const chasing = mode === 'daily' ? bestDaily : best;
+    if(!pbCrossed && chasing > 0 && score > chasing){
+      pbCrossed = true;
+      popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);
+      AudioFX.swell(0.18);
+    }
+    const rv = rivalCrossed(score - pts, score);
+    if(rv){
+      popup(rv.name + ' BEATEN!', W/2, H*0.2, '#ffd23f', 30, true);
+      AudioFX.jingle(5, 10);
+      spawnParts(46, W/2, H*0.22, { colors:['#ffc93c','#ff5d5d','#2de2e6','#fff3df'],
+        shape:'rect', spMin:120, spMax:360, vy:-160, g:700, lifeMin:0.8, lifeMax:1.5, szMin:3, szMax:7 });
+    }
+    popup('+'+pts, hx, hy-46, wasGolden ? '#ffd23f' : '#ffb000', 34);
+    if(!wasBB && !tut) popup('+'+tBonus+'s', hx+56, hy-14, '#2de2e6', 17);
+    const tags = [];
+    if(swish) tags.push('SWISH!');
+    if(bank) tags.push('BANK!');
+    if(deep) tags.push('FROM DEEP');
+    if(wasGolden) tags.push('GOLDEN ×2');
+    if(tags.length && !wasBB) popup(tags.join(' · '), hx, hy-88, swish ? '#2de2e6' : '#ffe9d6', 22);
+    if(CALLOUTS[streak]){
+      popup(CALLOUTS[streak], W/2, H*0.315, streak>=5 ? '#ff2e63' : '#ff8c42', 40);
+      AudioFX.swell(0.12 + Math.min(streak,10)*0.015);
+      AudioFX.stinger(streak);
+    }
+    applyFireClass();
+    if(streak === 10){
+      // GOD MODE entrance: white flash hides the night flip, brief slow pulse
+      flashT = 0.12; flashDur = 0.12; flashPeak = 0.4;
+      rattleT = Math.max(rattleT, 0.5);
+      nightMode = true;
+      paintBackdrop();
+    }
+    if(fxTier() >= 3 && !wasBB) freezeT = Math.max(freezeT, 0.06);   // T4 hitstop
+    if(fxTier() >= 4) fireworks.push({ x: rand(W*0.15, W*0.85), y: rand(H*0.12, H*0.3), t: 0.35 });
+    if(wasGolden) AudioFX.goldChing();
+    if(streak >= 7) AudioFX.crowdVox('bigroar');
+    else if(streak >= 5) AudioFX.crowdVox('roar');
+    else if(streak >= 2) AudioFX.crowdVox('aah');
+    Music.setIntensity(multFor(streak) - 1);   // the beat climbs with the multiplier
+    ring(hx, hy, swish ? '#2de2e6' : '#ffb000');
+    if(fxTier() >= 3) ring(hx, hy, '#ffffff');   // shockwave double-ring
+    if(fxTier() >= 2) ring(hx, hy, '#ffd23f');   // EN FUEGO gold ring
+    spawnParts(swish?22:12, hx, hy+6,
+      { colors: wasGolden ? ['#ffd23f','#ffe98a','#ffffff']
+              : swish ? ['#2de2e6','#ffe9d6','#ffb000'] : ['#ffb000','#ff8c42','#ffe9d6'],
+        spMin:50, spMax:220, vy:60, g:500 });
+    netSway = 1;
+    netSnapAmt = 1;
+    tg.recV = (tg.recV || 0) + 80;
+    AudioFX.netSnap();
+    shake(swish?5:3);
+    if(swish) AudioFX.swish();
+    AudioFX.jingle(mult, swishStreak);   // Dunk Shot's ladder: each straight swish rings higher
+    AudioFX.swell(0.05 + mult*0.025);
+    // adopt as the run's best shot? (the array reference keeps growing the tail)
+    if(b && b.rec){
+      const prio = (wasBB ? 1000 : 0) + (wasGolden ? 500 : 0)
+                 + (deep && swish ? 200 + (tgtX(tg) - LX) : 0)
+                 + (swish ? 100 : 10) + streak;
+      if(!bestShot || prio > bestShot.prio){
+        bestShot = { f: b.rec, prio, hx: tg.x, hy: tg.ry, deep,
+                     golden: wasGolden, bb: wasBB,
+                     label: wasBB ? 'THE DAGGER' : wasGolden ? 'HEAT CHECK CASHED'
+                          : (deep && swish) ? 'DEEPEST SPLASH' : swish ? 'PURE' : 'THE HUSTLE' };
+      }
+    }
+    checkBadges(false);
+    const nq = Math.floor(makes/MAKES_PER_Q) + 1;
+    if(nq !== quarter){ quarter = nq; startQuarter(); }
+    moveHoop();
+    bbAttempt = false; slowmoTarget = 1;
+    newBall();
+    if(tut) tutShot(true);
+  } else {
+    const lostStreak = streak;
+    slumpT = 0.55; celebT = 0;     // v2: the shooter reacts
+    streak = 0;
+    swishStreak = 0;
+    applyFireClass();
+    if(nightMode){
+      nightMode = false;
+      paintBackdrop();
+      flashT = 0.08; flashDur = 0.08; flashPeak = 0.15;
+    }
+    if(b && b.touched && b.nearMiss) AudioFX.crowdVox('ooh');          // the rattle-out
+    else if(b && !b.touched && !b.board) AudioFX.crowdVox('groan');    // airball
+    else if(lostStreak >= 3) AudioFX.crowdVox('groan');                // a streak died
+    Music.setIntensity(0);   // back to the heads-down groove
+    if(tut) tutShot(false);
+    const ending = bbAttempt || clock <= 0;
+    bbAttempt = false; slowmoTarget = 1;
+    newBall();
+    if(ending){
+      bbCinema = false;
+      AudioFX.muffle(false);   // surface gently into the groan
+      popup('NO GOOD', W/2, H*0.37, '#ffe9d6', 36);
+      endGame();
+    }
+  }
+}
+
+function startQuarter(){
+  if(quarter <= 1){ activeMods = []; vCacheMap = {}; return; }
+  if(quarter <= 4){
+    activeMods = [qModifiers[quarter-2]];
+  } else {
+    const p = MOD_POOL.slice();
+    const a = p.splice((rng()*p.length)|0, 1)[0];
+    const b = p.splice((rng()*p.length)|0, 1)[0];
+    activeMods = [a, b];
+  }
+  attemptsSinceBanner = 0;
+  vCacheMap = {};
+  const ord = {2:'2ND',3:'3RD',4:'4TH'}[quarter] || quarter+'TH';
+  const head = quarter > 4
+    ? { title:'CRUNCH TIME', sub: activeMods.map(m=>MOD_INFO[m].title).join(' + ') }
+    : { title: MOD_INFO[activeMods[0]].title, sub: MOD_INFO[activeMods[0]].sub };
+  showBanner(ord + ' QUARTER', head.title + ' — ' + head.sub);
+  AudioFX.brassHit(0, [146.83, 220, 293.66], 0.35, 0.2, { sub:73.42, subVol:0.1 });   // broadcast bumper
+  AudioFX.swell(0.16);
+}
+
+function showBanner(title, sub){
+  const el = $('qBanner');
+  $('qTitle').textContent = title;
+  $('qSub').textContent = sub;
+  el.classList.remove('show');
+  void el.offsetWidth;          // restart the CSS animation
+  el.classList.add('show');
+}
+
+function onBuzzer(){
+  if(hornDone) return;
+  hornDone = true;
+  AudioFX.buzzer();
+  if(ball && !ball.held){
+    bbAttempt = true;
+    slowmoTarget = 0.38;
+    bbCinema = true;                 // letterbox + cold tint
+    AudioFX.muffle(true);            // the whole world goes underwater
+    AudioFX.crowdVox('gasp');
+    AudioFX.crowdBase(0.005);        // the crowd holds its breath
+    popup('FOR THE WIN…', W/2, H*0.315, '#ffe9d6', 26);
+  } else {
+    endGame();
+  }
+}
+
+/* ── physics ───────────────────────────────────────────── */
+function stepBallPhysics(b, dt, isLive){
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.vx, b.vy)*dt/6));
+  const sdt = dt/steps;
+  const tg = b.tgt || hoop;
+  const hx = tg.x, hy = tg.ry;
+  const bx = hx + RIM_R + 7;            // backboard front face
+  const doubleRim = activeMods.includes('DOUBLE_RIM');
+  const lip = (doubleRim ? 4.6 : 3.5) - (isLive && streak >= 3 ? 0.8 : 0)
+            + (isLive && b.nearMiss ? 1.3 : 0);  // near-band misses catch iron, not air
+  const rest = doubleRim ? 1.78 : 1.55, damp = doubleRim ? 0.97 : 0.92;
+  for(let i=0;i<steps;i++){
+    const px = b.x, py = b.y;
+    b.vy += GRAV*sdt;
+    b.vx += (b.wax || 0)*sdt;           // rooftop wind
+    b.x += b.vx*sdt;
+    b.y += b.vy*sdt;
+
+    if(isLive && !b.scored){
+      if(!b.snapped){
+      // backboard
+      if(b.vx>0 && px+BALL_R<=bx && b.x+BALL_R>bx && b.y>hy-88 && b.y<hy+16){
+        b.x = bx-BALL_R; b.vx *= -0.55; b.touched = true; b.board = true;
+        b.squashT = 0.12;
+        AudioFX.boardThud(clamp(Math.abs(b.vx)/500, 0.2, 1)); shake(2);
+        spawnParts(5, bx, b.y, { colors:['#ffe9d6','#ffb000'], spMin:30, spMax:120, g:500, lifeMin:0.2, lifeMax:0.4, szMin:1, szMax:3 });
+      } else if(b.vx<0 && px-BALL_R>=bx+9 && b.x-BALL_R<bx+9 && b.y>hy-88 && b.y<hy+16){
+        b.x = bx+9+BALL_R; b.vx *= -0.55; b.touched = true; b.board = true;
+        b.squashT = 0.12;
+        AudioFX.boardThud(clamp(Math.abs(b.vx)/500, 0.2, 1));
+      }
+      // rim lips
+      for(const rpx of [hx-RIM_R, hx+RIM_R]){
+        const dx = b.x-rpx, dy = b.y-hy, d2 = dx*dx+dy*dy, rr = BALL_R+lip;
+        if(d2 < rr*rr && d2 > 0.0001){
+          const d = Math.sqrt(d2), nx = dx/d, ny = dy/d;
+          b.x = rpx + nx*rr; b.y = hy + ny*rr;
+          const vn = b.vx*nx + b.vy*ny;
+          if(vn < 0){
+            b.vx -= rest*vn*nx; b.vy -= rest*vn*ny;
+            b.vx *= damp; b.vy *= damp;
+            b.touched = true;
+            b.squashT = 0.12;
+            tg.recV = (tg.recV || 0) + 50;
+            AudioFX.clank(); shake(b.nearMiss ? 5 : 2.5);
+            if(b.nearMiss) rattleT = 0.32;   // slow-mo beat on the agonizing rattle
+            spawnParts(b.nearMiss ? 9 : 4, rpx, hy, { colors:['#ffe9d6'], spMin:20, spMax:110, g:500, lifeMin:0.15, lifeMax:0.35, szMin:1, szMax:2.5 });
+          }
+        }
+      }
+      }
+      // score plane
+      if(b.vy>0 && py <= hy && b.y > hy){
+        const t = (hy-py)/(b.y-py);
+        const xc = px + (b.x-px)*t;
+        if(xc > hx-RIM_R+3 && xc < hx+RIM_R-3){
+          b.scored = true;
+          return 'made';
+        }
+      }
+    }
+    // floor
+    if(b.y + BALL_R >= FLOOR){
+      if(isLive && !b.scored) return 'miss';
+      b.y = FLOOR-BALL_R;
+      if(Math.abs(b.vy) > 60){
+        b.vy = -Math.abs(b.vy)*0.55; b.vx *= 0.75; b.bounces++;
+        b.squashT = 0.12;
+        AudioFX.bounce(clamp(Math.abs(b.vy)/900, 0.05, 1));
+      } else { b.vy = 0; b.vx *= 0.92; }
+    }
+  }
+  if(isLive && (b.x > W+60 || b.x < -60 || b.air > 6)) return 'miss';
+  return null;
+}
+
+/* ── update ────────────────────────────────────────────── */
+function tickGame(dt){
+  if(freezeT > 0){
+    freezeT -= dt;
+    if(freezeT <= 0 && bbExplode){
+      // the freeze breaks: muffle snaps open in 60ms — that IS the explosion
+      bbExplode = false;
+      bbCinema = false;
+      bbHeroT = 0;
+      AudioFX.muffle(false, true);
+      if(AudioFX.ctx && !AudioFX.muted) AudioFX.master.gain.setTargetAtTime(0.8, AudioFX.ctx.currentTime, 0.03);
+      AudioFX.crowdBase(0.045);
+      AudioFX.crowdVox('bigroar');
+      AudioFX.clapLayer(0, 1.2);
+      AudioFX.stinger(10);
+      if(AudioFX.ctx && !AudioFX.muted) AudioFX.crashAt(AudioFX.ctx.currentTime, 1.2, 0.08);
+      spawnParts(60, bbZoom.x, bbZoom.y, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ff8c42'],
+        shape:'rect', spMin:100, spMax:380, vy:-180, g:740, lifeMin:0.9, lifeMax:1.8, szMin:3, szMax:7 });
+      ring(bbZoom.x, bbZoom.y, '#ffd23f');
+      ring(bbZoom.x, bbZoom.y, '#2de2e6');
+      ring(bbZoom.x, bbZoom.y, '#ffffff');
+      shake(14);
+    }
+    return;
+  }
+  if(rattleT > 0) rattleT -= dt;
+  bbCinemaAmt += ((bbCinema ? 1 : 0) - bbCinemaAmt) * Math.min(1, dt*6);
+  if(sirenT > 0){ sirenT -= dt; if(sirenT <= 0) stage.classList.remove('siren'); }
+  if(state === 'over') replayT += dt;
+  // ambient drift: clouds + occasional flyer
+  if(ambient){
+    for(const c of ambient.clouds){
+      c.x += c.spd*dt;
+      if(c.x > W + 140) c.x = -140;
+    }
+    if(ambient.flyer){
+      const fl = ambient.flyer;
+      fl.x += fl.vx*dt; fl.t += dt;
+      if(fl.x > W + 40) ambient.flyer = null;
+    } else {
+      ambient.nextFlyer -= dt;
+      if(ambient.nextFlyer <= 0){
+        ambient.flyer = { x: -30, y: H*0.1 + Math.random()*H*0.22, vx: 35 + Math.random()*20, t: 0 };
+        ambient.nextFlyer = 25 + Math.random()*25;
+      }
+    }
+  }
+  const effSlow = rattleT > 0 ? Math.min(slowmoTarget, 0.55) : slowmoTarget;
+  timeScale += (effSlow - timeScale)*Math.min(1, dt*8);
+  const gdt = dt*timeScale;
+  netT += gdt*16;
+  netSway *= Math.max(0, 1 - 3*gdt);
+  netSnapAmt *= Math.max(0, 1 - 6*gdt);
+  if(jumpT > 0) jumpT -= gdt;
+  if(shakeT > 0) shakeT -= dt;
+  if(ball && ball.squashT > 0) ball.squashT -= gdt;
+  // rim recoil springs (draw-only — physics reads tg.ry untouched)
+  for(const hp of [hoop, hoop2]){
+    if(!hp) continue;
+    hp.recV = (hp.recV || 0) + (-(hp.rec || 0)*180 - (hp.recV || 0)*12)*gdt;
+    hp.rec = (hp.rec || 0) + hp.recV*gdt;
+  }
+  // rarity ambience: sky tint breathes toward the tier target
+  skyTintA += ([0, 0, 0.12, 0.20, 0.20][fxTier()] - skyTintA) * Math.min(1, gdt*2);
+  if(flashT > 0) flashT -= dt;
+  if(fxTier() >= 3 && state === 'play'){
+    emberAcc += gdt;
+    if(emberAcc >= 0.25){
+      emberAcc = 0;   // drifting embers, bottom-right only (the meter owns the left strip)
+      particles.push({ x: rand(W*0.55, W*0.97), y: H+6, vx: rand(-12,12), vy: -rand(30,60), g: -20,
+        life: 0, max: rand(1.2, 2.2), size: rand(2,4), color: Math.random() < 0.5 ? '#ffd23f' : '#ff8c42',
+        shape:'circle', rot:0, vr:0 });
+    }
+  } else emberAcc = 0;
+  // queued skyline fireworks (GOD MODE makes, new-PB shows)
+  for(let i=fireworks.length-1; i>=0; i--){
+    fireworks[i].t -= gdt;
+    if(fireworks[i].t <= 0){
+      const fw = fireworks.splice(i,1)[0];
+      spawnParts(26, fw.x, fw.y, { colors:['#ffd23f','#ff2e63','#2de2e6','#ffe9d6','#b78cff'],
+        shape:'rect', spMin:60, spMax:240, g:300, lifeMin:0.6, lifeMax:1.2, szMin:2, szMax:5 });
+      ring(fw.x, fw.y, '#ffe9d6');
+      if(flashT <= 0){ flashT = 0.05; flashDur = 0.05; flashPeak = 0.06; }
+      AudioFX.beep(1200 + Math.random()*600, 0.1, 'sine', 0.04, -800);
+    }
+  }
+
+  // hoop tween
+  hoop.x  += (hoop.tx - hoop.x)*Math.min(1, gdt*9);
+  hoop.ry += (hoop.try - hoop.ry)*Math.min(1, gdt*9);
+  if(hoop2) hoop2.alpha = Math.min(1, (hoop2.alpha || 0) + gdt*5);
+  for(let i=fadingHoops.length-1; i>=0; i--){
+    fadingHoops[i].alpha -= gdt*2.5;
+    if(fadingHoops[i].alpha <= 0) fadingHoops.splice(i,1);
+  }
+
+  if(state === 'play'){
+    if(tut && tut.noteT > 0) tut.noteT -= dt;
+    if(clock > 0 && !tut){
+      const before = clock;
+      clock = Math.max(0, clock - gdt);
+      if(clock <= 5.2 && clock > 0 && Math.ceil(clock) !== Math.ceil(before)) AudioFX.tick();
+      if(before > 0 && clock === 0) onBuzzer();
+    }
+    stage.classList.toggle('urgent', clock > 0 && clock <= 5);
+
+    if(charging && ball.held){
+      // warm-up: the meter climbs gently and all but stops inside the band
+      chargeT += gdt * (tut ? (Math.abs(chargeP - perfectP(hoop)) <= bandTol() ? 0.28 : 0.6) : 1);
+      chargeP = pingpong(chargeT/chargeDur());
+      AudioFX.chargeUpdate(chargeP);
+    }
+
+    if(ball && !ball.held){
+      ball.air += gdt;
+      ball.rot += (ball.vx/BALL_R)*gdt*0.55;
+      // fixed-interval emission so trail length and flame density
+      // look the same at any refresh rate
+      ball.emitAcc += gdt;
+      while(ball.emitAcc >= 1/60){
+        ball.emitAcc -= 1/60;
+        if(ball.rec && ball.rec.length < 900) ball.rec.push(ball.x, ball.y, ball.rot);
+        ball.trail.push({x:ball.x, y:ball.y});
+        if(ball.trail.length > 14) ball.trail.shift();
+        if(streak >= 3){
+          particles.push({ x:ball.x+rand(-5,5), y:ball.y+rand(-5,5),
+            vx:rand(-20,20), vy:rand(-90,-30), g:-150, life:0, max:rand(0.25,0.5),
+            size:rand(3,7), color:['#ffd23f','#ff8c42','#ff2e63'][(Math.random()*3)|0],
+            shape:'circle', rot:0, vr:0 });
+        }
+      }
+      const b = ball;
+      const result = stepBallPhysics(b, gdt, true);
+      if(result){
+        deadBalls.push(b);
+        if(deadBalls.length > 4) deadBalls.shift();
+        resolveShot(result==='made', result==='made' && !b.touched,
+                    result==='made' && b.board, b.tgt, b);
+      }
+    }
+  }
+
+  // cosmetic balls
+  for(let i=deadBalls.length-1; i>=0; i--){
+    const b = deadBalls[i];
+    b.rot += (b.vx/BALL_R)*gdt*0.55;
+    b.deadT += gdt;
+    if(b.squashT > 0) b.squashT -= gdt;
+    // keep recording 0.5s of tail so the replay includes the net drop-through
+    if(b.rec && b.deadT < 0.5 && b.rec.length < 960) b.rec.push(b.x, b.y, b.rot);
+    stepBallPhysics(b, gdt, false);
+    if(b.deadT > 1.6 || b.bounces > 4) b.alpha -= gdt*1.6;
+    if(b.alpha <= 0 || b.x > W+80 || b.x < -80) deadBalls.splice(i,1);
+  }
+
+  // particles
+  for(let i=particles.length-1; i>=0; i--){
+    const p = particles[i];
+    p.life += gdt;
+    if(p.life >= p.max){ particles.splice(i,1); continue; }
+    p.vy += p.g*gdt;
+    p.x += p.vx*gdt; p.y += p.vy*gdt;
+    p.rot += p.vr*gdt;
+  }
+  // popups
+  for(let i=popups.length-1; i>=0; i--){
+    const p = popups[i];
+    p.t += dt;
+    if(p.t >= p.life) popups.splice(i,1);
+  }
+}
+

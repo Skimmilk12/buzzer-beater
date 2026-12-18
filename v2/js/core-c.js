@@ -1,0 +1,415 @@
+/* ── HUD ───────────────────────────────────────────────── */
+let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0, lastPips=-1;
+const pipEls = $('qPips').children;
+const timeFillEl = $('timeFill'); let lastFillW = ''; let lastGhost = false, lastWarm = false, lastCoach = '';
+let lastChase = '';
+function updateHUD(){
+  const s = String(score);
+  if(s !== lastScoreTxt){
+    scoreEl.textContent = s;
+    scoreEl.classList.toggle('long', score >= 1000);
+    if(lastScoreTxt !== '' && score > 0){ scoreEl.classList.remove('bump'); void scoreEl.offsetWidth; scoreEl.classList.add('bump'); }
+    lastScoreTxt = s;
+  }
+  if(state === 'play'){
+    // the pill always names the next score worth passing: your best, then the next rival
+    const ct = chaseTarget(), key = ct.label + ct.score;
+    if(key !== lastChase){
+      if(lastChase !== '' && ct.rival){ const bc = $('bestLabel').parentNode; bc.classList.remove('swap'); void bc.offsetWidth; bc.classList.add('swap'); }
+      $('bestLabel').textContent = ct.label; bestEl.textContent = ct.score; lastChase = key;
+    }
+  } else lastChase = '';
+  const c = tut ? 'WARM-UP' : clock.toFixed(1);
+  if(c !== lastClockTxt){ clockEl.textContent = c; lastClockTxt = c; }
+  // the time bar drains toward empty; a make visibly shoves it back up
+  const fillW = tut ? '100%' : (clamp(clock/MAX_CLOCK, 0, 1)*100).toFixed(1) + '%';
+  if(!!tut !== lastWarm){ lastWarm = !!tut; clockCell.classList.toggle('warm', lastWarm); }
+  if(fillW !== lastFillW){ timeFillEl.style.width = fillW; lastFillW = fillW; }
+  clockCell.classList.toggle('low', state==='play' && clock <= 5 && clock > 0);
+  if(quarter !== lastQuarter){
+    $('clockLabel').textContent = 'Q' + quarter;
+    lastQuarter = quarter;
+  }
+  const pipN = makes % MAKES_PER_Q;   // makes banked toward the next quarter
+  if(pipN !== lastPips){
+    for(let i=0;i<pipEls.length;i++) pipEls[i].classList.toggle('on', i < pipN);
+    lastPips = pipN;
+  }
+  const mult = multFor(streak);
+  const st = '×' + mult + (streak>=3 ? '🔥' : '');
+  if(st !== lastStreakTxt){
+    streakEl.textContent = st;
+    streakEl.classList.toggle('streakHot', streak>=3);
+    lastStreakTxt = st;
+  }
+  // long shots arc up behind the scoreboard: fade it so the ball is never hidden
+  const ghost = state === 'play' && !!ball && !ball.held && w2sY(ball.y) < H*0.17;
+  if(ghost !== lastGhost){ $('hud').classList.toggle('ghost', ghost); lastGhost = ghost; }
+  Music.setDuck(state === 'play' && (clock <= 5 || timeScale < 0.9) ? 0.35 : 1);
+  // the coach line: one short instruction at a time, only on a first-ever run
+  let coach = '';
+  if(state === 'play' && ball && ball.held){
+    if(tut){
+      if(charging) coach = Math.abs(chargeP - perfectP(hoop)) <= bandTol() ? 'NOW!' : 'LET GO IN THE TEAL';
+      else if(tut.noteT > 0) coach = tut.note;
+      else coach = tut.tries === 0 ? 'HOLD ANYWHERE' : 'HOLD AGAIN';
+    } else if(firstVisit && attempts === 0 && !charging) coach = 'HOLD, THEN LET GO';
+  }
+  if(coach !== lastCoach){
+    const fh = $('fingerHint');
+    fh.classList.toggle('show', !!coach);
+    fh.classList.toggle('now', coach === 'NOW!');
+    fh.classList.toggle('finger', coach.indexOf('HOLD') === 0);
+    $('coachTxt').textContent = coach;
+    lastCoach = coach;
+  }
+}
+
+/* ── input ─────────────────────────────────────────────── */
+function press(src){
+  if(Portal.adActive) return;   // never restart over a playing ad
+  AudioFX.init(); AudioFX.resume(); Music.start();
+  // never start/charge beneath an open modal (locker, save manager)
+  if(!$('saveOverlay').classList.contains('hidden') ||
+     !$('lockerOverlay').classList.contains('hidden')) return;
+  if(state === 'title'){
+    // first-ever visit: any touch starts the game — no reading required
+    if(src === 'key' || firstVisit) startGame('classic');
+    return;
+  }
+  if(state === 'pause'){
+    state = prevPauseState;
+    Portal.gameplayStart();
+    $('pauseOverlay').classList.add('hidden');
+    stage.classList.remove('trayOpen');
+    return;
+  }
+  if(state === 'over'){
+    // whole-stage taps wait out the overlay fade; R / RUN IT BACK stay at 250ms
+    if(performance.now() - overAt > 700) startGame();
+    return;
+  }
+  if(state === 'play' && ball && ball.held && !charging){
+    charging = true; chargeSrc = src; chargeT = 0; chargeP = 0;
+    AudioFX.chargeStart();
+  }
+}
+function release(src){
+  if(charging && src !== chargeSrc) return; // only the input that started the charge may fire it
+  if(state === 'play' && charging && ball && ball.held) shoot();
+  else { charging = false; AudioFX.chargeStop(); }
+}
+
+stage.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  // preventDefault blocks click-to-focus, which kills keyboard input when the
+  // game runs inside an iframe (itch.io) — take focus back explicitly
+  window.focus();
+  press('pointer');
+});
+window.addEventListener('pointerup',   () => release('pointer'));
+window.addEventListener('pointercancel', () => { charging = false; chargeSrc = null; chargeP = 0; AudioFX.chargeStop(); });
+window.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  // typing in the save box (or any input) must never trigger hotkeys
+  if(e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT')) return;
+  if(e.code === 'Space'){
+    e.preventDefault();
+    if(!e.repeat) press('key');
+  } else if(e.code === 'KeyM'){
+    if(!e.repeat) $('muteBtn').textContent = AudioFX.toggleMute() ? '🔇' : '🔊';
+  } else if(e.code === 'KeyN'){
+    if(!e.repeat) Music.setEnabled(!Music.enabled);
+  } else if(e.code === 'KeyF'){
+    if(!e.repeat) toggleFullscreen();
+  } else if(e.code === 'KeyG' && state === 'title'){
+    if(!e.repeat) startGodDemo();   // localhost-only inside; no-op in production
+  } else if(e.code === 'KeyP'){
+    if(!e.repeat) togglePause();
+  } else if(e.code === 'KeyR' && state === 'over'){
+    if($('saveOverlay').classList.contains('hidden') &&
+       $('lockerOverlay').classList.contains('hidden') &&
+       !Portal.adActive &&
+       performance.now() - overAt > 250) startGame();
+  }
+});
+window.addEventListener('keyup', e => { if(e.code === 'Space') release('key'); });
+
+$('muteBtn').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  AudioFX.init();
+  $('muteBtn').textContent = AudioFX.toggleMute() ? '🔇' : '🔊';
+});
+$('againBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('againBtn').addEventListener('click', () => {
+  if(state === 'over' && !Portal.adActive && performance.now() - overAt > 250) startGame();
+});
+
+function refreshDailySub(){
+  syncBestDaily();
+  $('dailySub').textContent = dailyLabel()
+    + (bestDaily > 0 ? ' · best ' + bestDaily : '')
+    + (dailyStreak.count > 1 && dailyStreak.last === dailyKey() ? ' · 🔥' + dailyStreak.count : '');
+}
+function applyTitleVariant(){
+  // first-ever visit: just logo + PLAY + tap-anywhere; chips/missions appear from visit 2
+  $('firstCta').style.display = firstVisit ? 'block' : 'none';
+  document.querySelector('.subRow').style.display = firstVisit ? 'none' : 'flex';
+  $('missionBox').style.display = firstVisit ? 'none' : 'block';
+  $('rivalCard').style.display = firstVisit ? 'none' : '';
+  document.querySelector('.howto').style.display = firstVisit ? '' : 'none';
+}
+function goTitle(){
+  state = 'title';
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  stage.classList.remove('playing');
+  $('overOverlay').classList.add('hidden');
+  $('lockerOverlay').classList.add('hidden');
+  $('titleOverlay').classList.remove('hidden');
+  $('missionBox').classList.remove('open');
+  applyTitleVariant();
+  $('bestLabel').textContent = 'BEST';
+  bestEl.textContent = best;
+  refreshDailySub();
+  stage.classList.remove('trayOpen');
+  if(paintedCourt !== court) paintBackdrop();
+  renderBadgeWall();
+  renderMissions();
+  renderRivalCard();
+  renderWallet(true);
+  AudioFX.crowdBase(0.02);
+}
+function doShare(){
+  const txt = shareText();
+  if(navigator.share){
+    navigator.share({ text: txt }).catch(()=>{});
+  } else if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(
+      () => addToast('📋 COPIED', 'go talk trash'),
+      () => addToast('COPY FAILED', 'select & copy by hand'));
+  } else addToast('SHARING UNAVAILABLE', '');
+}
+for(const id of ['classicBtn','dailyBtn','shareBtn','menuBtn','lockerBtn','lockerBackBtn','ldEquipBtn']){
+  $(id).addEventListener('pointerdown', e => e.stopPropagation());
+}
+$('lockerOverlay').addEventListener('pointerdown', e => e.stopPropagation());
+$('lockerBtn').addEventListener('click', e => { e.stopPropagation(); openLocker(); });
+$('lockerBackBtn').addEventListener('click', e => { e.stopPropagation(); closeLocker(); });
+$('ldEquipBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  lockerAction();
+});
+for(const t of ['balls','kits','courts']){
+  $('tab_' + t).addEventListener('pointerdown', e => e.stopPropagation());
+  $('tab_' + t).addEventListener('click', e => { e.stopPropagation(); setLockerTab(t); });
+}
+$('missionBox').addEventListener('pointerdown', e => e.stopPropagation());
+$('missionBox').addEventListener('click', e => {
+  e.stopPropagation();
+  if(state === 'title') $('missionBox').classList.toggle('open');
+});
+$('classicBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if(state !== 'title') return;
+  AudioFX.init(); AudioFX.resume(); Music.start(); startGame('classic');
+});
+$('dailyBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if(state !== 'title') return;
+  AudioFX.init(); AudioFX.resume(); Music.start(); startGame('daily');
+});
+$('shareBtn').addEventListener('click', e => { e.stopPropagation(); if(state === 'over') doShare(); });
+$('menuBtn').addEventListener('click', e => { e.stopPropagation(); if(state === 'over') goTitle(); });
+$('musicBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('musicBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  AudioFX.init(); AudioFX.resume();
+  Music.setEnabled(!Music.enabled);
+  Music.start();
+});
+
+/* save backup — itch's shared iframe origin has a history of localStorage
+   wipes, so players get a copy-paste escape hatch */
+const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbLastDay'];
+const SAVE_PREFIXES = ['bbDaily-','bbMissions-'];
+function pruneOldDays(){
+  // per-day keys older than a week serve no purpose — keep storage lean
+  try{
+    const cutoff = dayKeyOffset(-7), dead = [];
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      if(!k) continue;
+      for(const p of SAVE_PREFIXES){
+        if(k.indexOf(p) === 0 && k.slice(p.length) < cutoff) dead.push(k);
+      }
+    }
+    dead.forEach(k => localStorage.removeItem(k));
+  }catch(e){}
+}
+function isSaveKey(k){
+  return SAVE_KEYS_FIXED.indexOf(k) >= 0 || SAVE_PREFIXES.some(p => k.indexOf(p) === 0);
+}
+function exportSave(){
+  const data = { v: 1 };
+  try{
+    for(let i=0;i<localStorage.length;i++){
+      const k = localStorage.key(i);
+      if(k && isSaveKey(k)) data[k] = localStorage.getItem(k);
+    }
+  }catch(e){}
+  return btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+}
+function importSave(code){
+  let data;
+  try{ data = JSON.parse(decodeURIComponent(escape(atob(code.trim())))); }catch(e){ return false; }
+  if(!data || data.v !== 1) return false;
+  try{
+    for(const k of Object.keys(data)){
+      if(k !== 'v' && isSaveKey(k)) localStorage.setItem(k, String(data[k]));
+    }
+  }catch(e){ return false; }
+  return true;
+}
+/* in-game fullscreen keeps keyboard focus inside the game — the itch page's
+   own fullscreen button moves focus to the parent and kills key input */
+function toggleFullscreen(){
+  const de = document.documentElement;
+  if(document.fullscreenElement || document.webkitFullscreenElement){
+    (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document);
+  } else if(de.requestFullscreen){
+    de.requestFullscreen().catch(()=>{});
+  } else if(de.webkitRequestFullscreen){
+    de.webkitRequestFullscreen();
+  }
+  window.focus();
+}
+if(!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen){
+  $('fsBtn').style.display = 'none';   // iPhones: no element fullscreen API
+}
+/* one menu button: opens the settings tray, and pauses a live run while it's open */
+$('trayBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('trayBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const open = !stage.classList.contains('trayOpen');
+  stage.classList.toggle('trayOpen', open);
+  if(open && state === 'play') togglePause();
+  else if(!open && state === 'pause') togglePause();
+});
+$('fsBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('fsBtn').addEventListener('click', e => { e.stopPropagation(); toggleFullscreen(); });
+
+$('saveOverlay').addEventListener('pointerdown', e => e.stopPropagation());
+$('saveBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('saveBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if(state === 'play') return;
+  $('saveBox').value = exportSave();
+  $('saveOverlay').classList.remove('hidden');
+});
+$('closeSaveBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  $('saveOverlay').classList.add('hidden');
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+});
+$('copySaveBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  const box = $('saveBox');
+  box.select();
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(box.value).then(
+      () => addToast('📋 SAVE COPIED', 'keep it somewhere safe'),
+      () => addToast('SELECT & COPY BY HAND', ''));
+  } else {
+    try{ document.execCommand('copy'); addToast('📋 SAVE COPIED', ''); }catch(_){ addToast('SELECT & COPY BY HAND', ''); }
+  }
+});
+$('importSaveBtn').addEventListener('click', e => {
+  e.stopPropagation();
+  if(importSave($('saveBox').value)){
+    pruneOldDays();
+    addToast('✅ SAVE RESTORED', 'reloading…');
+    setTimeout(() => location.reload(), 900);
+  } else {
+    addToast('❌ INVALID CODE', 'paste the whole code exactly');
+  }
+});
+
+function togglePause(away){
+  if(state === 'play'){
+    // auto-pauses say why, so they don't read as something the player triggered
+    $('pauseWhy').textContent = away ? 'PAUSED — YOU LEFT THE GAME WINDOW' : 'GAME PAUSED';
+    prevPauseState = 'play';
+    state = 'pause';
+    charging = false; chargeSrc = null; chargeP = 0;
+    AudioFX.chargeStop();
+    if(AudioFX.ctx) AudioFX.ctx.suspend();
+    Portal.gameplayStop();
+    $('pauseOverlay').classList.remove('hidden');
+  } else if(state === 'pause'){
+    state = prevPauseState;
+    AudioFX.resume();
+    Portal.gameplayStart();
+    $('pauseOverlay').classList.add('hidden');
+    stage.classList.remove('trayOpen');
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden && state === 'play') togglePause(true);
+  // iOS can re-suspend the context after lock screen / calls — wake it
+  else if(!document.hidden) AudioFX.resume();
+});
+window.addEventListener('blur', () => { if(state === 'play') togglePause(true); });
+
+/* ── main loop ─────────────────────────────────────────── */
+/* boot */
+Portal.init();
+pruneOldDays();
+applyLayout(pickLayoutMode());
+hoop.x = hoop.tx = L.firstHoop[0]; hoop.ry = hoop.try = L.firstHoop[1];
+newBall();
+renderBadgeWall();
+renderMissions();
+renderRivalCard();
+renderWallet(true);
+refreshDailySub();
+$('musicBtn').classList.toggle('off', !Music.enabled);
+applyTitleVariant();
+
+/* dev-only GOD MODE showcase — G on the title screen, localhost only */
+function startGodDemo(){
+  if(location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+  togglePause = () => {};
+  startGame('classic');
+  streak = 10; applyFireClass();
+  nightMode = true; paintBackdrop();
+  score = 188; clock = 30;
+  flashT = 0.12; flashDur = 0.12; flashPeak = 0.4;
+  Music.setIntensity(4);
+  if(window.__godDemo) clearInterval(window.__godDemo);
+  window.__godDemo = setInterval(() => {
+    if(state !== 'play') return;
+    clock = 30;
+    if(ball && ball.held && !charging){
+      chargeP = clamp(perfectP(hoop2 || hoop), 0, 1);
+      charging = true; chargeSrc = 'key';
+      shoot();
+    }
+  }, 1700);
+}
+if('serviceWorker' in navigator && location.protocol === 'https:'){
+  navigator.serviceWorker.register('./sw.js').catch(()=>{});
+}
+
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  // catch DPR-only changes (e.g. dragging between monitors) that fire no resize event
+  if(cv.width !== Math.round(stage.clientWidth * Math.min(2, window.devicePixelRatio || 1))) resize();
+  const dt = Math.min(0.05, (now-last)/1000);
+  last = now;
+  if(state !== 'pause') tickGame(dt);
+  draw();
+  updateHUD();
+}
+requestAnimationFrame(frame);
