@@ -29,17 +29,19 @@
 
   <div id="hud">
     <div class="cell scoreCell">
+      <label class="hudLbl">SCORE</label>
       <span class="val" id="scoreEl">0</span>
-      <div class="pillRow"><div class="pill comboPill m1" id="comboPill"><label>COMBO</label><span class="val" id="streakEl">×1</span><i id="comboBar"><b id="comboFill"></b></i></div><div class="pill coinPill"><i class="coin"></i><span class="val" id="runCoinEl">0</span></div></div>
+      <div class="pillRow"><div class="pill comboPill m1" id="comboPill"><label id="comboLbl"><b id="streakN">0</b><span class="lw"> IN A ROW</span></label><span class="val" id="streakEl">×1</span><i id="comboBar"><b id="comboFill"></b></i></div><div class="pill coinPill"><i class="coin"></i><span class="val" id="runCoinEl">0</span></div></div>
     </div>
     <div class="cell clockCell" id="clockCell">
-      <div id="timeBar"><i id="timeFill"></i><span class="val" id="clockEl">24.0</span></div>
-      <div class="qRow"><label id="clockLabel">Q1</label><div id="qPips"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div id="timeBar"><i id="timeFill"></i><label class="barLbl" id="barLbl">TIME</label><span class="val" id="clockEl">24</span><b id="timeGain"></b></div>
+      <div class="qRow"><label id="clockLabel">LEVEL 1</label><div id="qPips"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div id="modRow"></div>
     </div>
-    <div class="cell bestCell pill"><label id="bestLabel">BEST</label><span class="val" id="bestEl">0</span></div>
+    <div class="cell bestCell" id="goalCell"><i id="goalFace"></i><div class="goalTxt"><label id="bestLabel">YOUR BEST</label><span class="val"><b id="goalNow">0</b><em> / </em><span id="bestEl">0</span></span></div><i id="goalBar"><b id="goalFill"></b></i></div>
   </div>
 
-  <div id="qBanner"><i id="qFace"></i><div id="qTitle"></div><div id="qSub"></div></div>
+  <div id="qBanner"><i id="qFace"></i><div id="qTop"></div><div id="qTitle"></div><div id="qSub"></div></div>
   <div id="toasts"></div>
   <div id="fingerHint"><i>👆</i><span id="coachTxt"></span></div>
   <button id="trayBtn" title="menu and pause" aria-label="menu and pause"><i></i><i></i><i></i></button>
@@ -80,7 +82,8 @@
       <div id="missionHead">⭐ MISSIONS <span id="missionCount"></span><span id="starCount"></span></div>
       <div id="missionList"></div>
     </div>
-    <div class="howto"><span class="k">HOLD</span> to charge &nbsp;<span class="k">LET GO</span> to shoot<br>stop in the <b>teal band</b> for a sure swish<span class="dot"> &nbsp;·&nbsp; </span><br class="pbr">every make <b>adds time</b></div>
+    <div class="howto"><span class="k">HOLD</span> to charge &nbsp;<span class="k">LET GO</span> to shoot<br>let go in the <b>teal band</b> and it always goes in<span class="dot"> &nbsp;·&nbsp; </span><br class="pbr">every basket <b>adds time</b></div>
+    <button class="linkBtn" id="howBtn">HOW TO PLAY</button>
     <div class="cta" id="firstCta" style="display:none">TAP ANYWHERE TO PLAY</div>
   </div>
 
@@ -137,14 +140,16 @@
     <button id="againBtn">RUN IT BACK</button>
     <div id="statLine">
       <span class="coinStat"><i class="coin"></i><b id="coinGain">+0</b></span><i>·</i>
-      <span><b id="stFg">0/0</b> FG</span><i>·</i>
+      <span>LEVEL <b id="stLv">1</b></span><i>·</i>
+      <span><b id="stFg">0/0</b> SHOTS MADE</span><i>·</i>
       <span><b id="stSw">0</b> SWISH</span><i>·</i>
-      <span><b id="stRun">0</b> BEST RUN</span><i>·</i>
-      <span><b id="stBb">0</b> BUZZER</span>
+      <span><b id="stRun">0</b> IN A ROW</span><i class="bbSt">·</i>
+      <span class="bbSt"><b id="stBb">0</b> BUZZER</span>
     </div>
     <div class="btnRow">
       <button id="shareBtn">SHARE 📋</button>
       <button id="menuBtn">MENU</button>
+      <button class="chipBtn" id="howBtn3">RULES</button>
     </div>
     <div id="coinWhy"></div>
   </div>
@@ -153,6 +158,19 @@
     <div class="pauseTxt">TIMEOUT</div>
     <div class="pauseWhy" id="pauseWhy"></div>
     <div class="cta">TAP TO KEEP PLAYING</div>
+    <button class="chipBtn" id="howBtn2">HOW TO PLAY</button>
+  </div>
+  <div class="overlay hidden" id="howOverlay">
+    <div class="howCard">
+      <div class="howHead">HOW TO PLAY</div>
+      <div class="howRow"><i class="hi hiMeter"><b></b></i><p><b>SHOOT</b>Hold to fill the power meter. Let go inside the <u>teal band</u> and the shot always goes in. The white middle is a PERFECT.</p></div>
+      <div class="howRow"><i class="hi hiTime"><b></b></i><p><b>TIME</b>The clock never stops. Every basket adds seconds. When it hits zero the game is over.</p></div>
+      <div class="howRow"><i class="hi hiStreak">×3</i><p><b>STREAK</b>Baskets in a row multiply your points: 2 in a row ×2, 3 ×3, 5 ×4, 7 ×5. One miss resets it.</p></div>
+      <div class="howRow"><i class="hi hiPips"><b></b><b></b><b></b><s></s><s></s><s></s></i><p><b>LEVELS</b>Every 6 baskets is a new level. Each level adds one twist, like wind or a faster meter.</p></div>
+      <div class="howRow"><i class="hi hiRival" id="howFace"></i><p><b>RIVALS</b>Beat a rival's score to win coins and new courts to play on.</p></div>
+      <div class="howPts"><span>BASKET <b>2</b></span><span>BEHIND THE LINE <b>3</b></span><span>SWISH <b>+1</b></span><span>PERFECT <b>+1</b></span><span>GOLD HOOP <b>×2</b></span><span>BUZZER BEATER <b>×3</b></span></div>
+      <button id="howClose">GOT IT</button>
+    </div>
   </div>
 </div>
 

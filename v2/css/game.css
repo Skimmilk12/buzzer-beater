@@ -497,7 +497,7 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 #qFace{ display:none; width:calc(15*var(--u)); height:calc(15*var(--u)); border-radius:50%; margin:0 auto calc(1*var(--u));
   border:calc(0.8*var(--u)) solid var(--cream); box-shadow:0 calc(0.9*var(--u)) 0 var(--ink); }
 #qBanner.vs #qFace{ display:block; }
-#qBanner.vs{ top:12cqh; }
+#qBanner.vs{ top:16cqh; }
 #stage.portrait #qBanner.vs{ top:17cqh; }
 #ldrDot{ width:calc(3.6*var(--u)) !important; height:calc(3.6*var(--u)) !important; }
 /* the combo pill grows with the multiplier: the coin pill steps aside instead of hiding under it */
@@ -520,3 +520,96 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
   padding:calc(1.5*var(--u)) calc(4.6*var(--u)) calc(1.2*var(--u)); animation:ctaPulse .8s ease-in-out infinite alternate; }
 #ulBtn:active{ transform:translateY(calc(0.6*var(--u))); box-shadow:0 calc(0.3*var(--u)) 0 var(--ink); }
 #stage.portrait #ulName{ font-size:calc(4.6*var(--u)); }
+
+/* ── clarity pass: every number on the scoreboard says what it is ───────── */
+.hudLbl{ background:var(--ink); color:#fff3dfcc; border-radius:calc(1.6*var(--u)); font-size:max(calc(1.5*var(--u)), 8px); line-height:1;
+  padding:calc(0.5*var(--u)) calc(1.1*var(--u)) calc(0.3*var(--u)); margin-bottom:calc(-0.5*var(--u)); }
+#comboLbl b{ color:var(--sun); font-weight:normal; }
+.comboPill.m2 #comboLbl b, .comboPill.m3 #comboLbl b{ color:var(--ink); }
+.comboPill.m4 #comboLbl b, .comboPill.m5 #comboLbl b{ color:var(--cream); }
+#stage.portrait .scoreCell .pill #comboLbl{ display:inline; }
+#stage.portrait #comboLbl .lw{ display:none; }
+.barLbl{ position:absolute; left:calc(1.5*var(--u)); top:50%; transform:translateY(-46%); z-index:1; font-size:max(calc(1.5*var(--u)), 8px);
+  line-height:1; color:var(--ink); background:#fff3dfd9; border-radius:calc(1.4*var(--u)); padding:calc(0.45*var(--u)) calc(0.9*var(--u)) calc(0.25*var(--u)); }
+#clockEl{ z-index:1; }
+#timeGain{ position:absolute; right:calc(1.2*var(--u)); top:50%; z-index:2; font-weight:normal; font-size:max(calc(1.9*var(--u)), 9px); line-height:1;
+  color:var(--ink); background:var(--mint); border:calc(0.35*var(--u)) solid var(--ink); border-radius:calc(1.6*var(--u));
+  padding:calc(0.5*var(--u)) calc(0.9*var(--u)) calc(0.3*var(--u)); transform:translateY(-50%); opacity:0; pointer-events:none; }
+#timeGain.pop{ animation:gainPop 1.25s ease-out both; }
+@keyframes gainPop{ 0%{ opacity:0; transform:translateY(-50%) scale(1.7); } 14%{ opacity:1; transform:translateY(-50%) scale(1); } 75%{ opacity:1; } 100%{ opacity:0; transform:translateY(-50%); } }
+.clockCell.hold #timeFill{ background:linear-gradient(180deg,#c9fff8 0 38%,var(--mint) 38%); }
+#modRow{ display:flex; gap:calc(0.8*var(--u)); justify-content:center; flex-wrap:wrap; margin-top:calc(-0.4*var(--u)); min-height:0; }
+#modRow span{ background:var(--coral); color:var(--cream); border:calc(0.35*var(--u)) solid var(--ink); border-radius:calc(1.6*var(--u));
+  font-size:max(calc(1.5*var(--u)), 8px); line-height:1; padding:calc(0.5*var(--u)) calc(1*var(--u)) calc(0.3*var(--u)); }
+
+/* the goal box: what you are trying to beat, and how close you are */
+#goalCell{ display:grid; grid-template-columns:auto 1fr; column-gap:calc(1*var(--u)); row-gap:calc(0.7*var(--u)); align-items:center;
+  background:var(--ink); border-radius:calc(2.4*var(--u)); padding:calc(0.9*var(--u)) calc(1.5*var(--u)) calc(1*var(--u)); min-width:calc(21*var(--u)); }
+#goalFace{ display:none; width:calc(4.6*var(--u)); height:calc(4.6*var(--u)); border-radius:50%; border:calc(0.4*var(--u)) solid var(--cream); }
+#goalCell.rival #goalFace{ display:block; }
+#goalCell:not(.rival) .goalTxt{ grid-column:1 / -1; }
+.goalTxt{ display:flex; flex-direction:column; gap:calc(0.45*var(--u)); align-items:flex-start; line-height:1; }
+.goalTxt label{ font-size:max(calc(1.5*var(--u)), 8px); color:#fff3dfb3; white-space:nowrap; }
+.goalTxt .val{ font-size:calc(2.5*var(--u)); color:var(--cream); white-space:nowrap; }
+.goalTxt .val b{ color:var(--sun); font-weight:normal; }
+.goalTxt .val em{ font-style:normal; opacity:.55; }
+#goalCell.solo .val em, #goalCell.solo #bestEl{ display:none; }
+#goalBar{ grid-column:1 / -1; display:block; height:calc(1*var(--u)); border-radius:calc(1*var(--u)); background:#fff3df26; overflow:hidden; }
+#goalFill{ display:block; height:100%; width:0; background:var(--teal); border-radius:inherit; transition:width .25s ease-out; }
+#goalCell.solo #goalFill{ background:var(--sun); }
+#stage.portrait #goalCell{ min-width:calc(17*var(--u)); padding:calc(0.7*var(--u)) calc(1.2*var(--u)) calc(0.8*var(--u)); }
+#stage.portrait .goalTxt .val{ font-size:calc(2.1*var(--u)); }
+#stage.portrait #goalFace{ width:calc(3.8*var(--u)); height:calc(3.8*var(--u)); }
+
+/* banner: a small line above the title says what just happened */
+#qTop{ display:inline-block; background:var(--ink); color:var(--cream); border-radius:calc(2*var(--u)); font-size:max(calc(2*var(--u)), 9px); line-height:1;
+  padding:calc(0.8*var(--u)) calc(1.8*var(--u)) calc(0.55*var(--u)); margin-bottom:calc(0.6*var(--u)); }
+#qTop:empty{ display:none; }
+#qSub{ max-width:82cqw; margin-left:auto; margin-right:auto; }
+
+/* result line */
+#statLine.noBb .bbSt{ display:none; }
+#howBtn3{ font-family:inherit; cursor:pointer; }
+
+/* how to play */
+.linkBtn{ font-family:inherit; cursor:pointer; background:var(--ink); color:var(--cream); border:0; border-radius:calc(2.4*var(--u));
+  font-size:max(calc(1.9*var(--u)), 9px); line-height:1; padding:calc(1.1*var(--u)) calc(2.4*var(--u)) calc(0.8*var(--u)); pointer-events:auto; }
+.linkBtn:hover{ background:var(--plum); }
+#howOverlay{ z-index:74; background:rgba(29,18,51,0.9); }
+.howCard{ display:flex; flex-direction:column; gap:calc(1.5*var(--u)); align-items:stretch; width:min(calc(96*var(--u)), 92cqw); max-height:94cqh; overflow:auto;
+  background:var(--cream); border:calc(0.7*var(--u)) solid var(--ink); border-radius:calc(3.4*var(--u)); box-shadow:0 calc(1.2*var(--u)) 0 var(--ink);
+  padding:calc(2.2*var(--u)) calc(2.8*var(--u)) calc(2.4*var(--u)); }
+.howHead{ font-size:calc(4.2*var(--u)); color:var(--ink); line-height:1; text-align:center; }
+.howRow{ display:grid; grid-template-columns:calc(9*var(--u)) 1fr; column-gap:calc(1.8*var(--u)); align-items:center; text-align:left; }
+.howRow p{ margin:0; font-size:max(calc(1.75*var(--u)), 9px); line-height:1.45; color:#4a3a6e; }
+.howRow p b{ display:block; font-weight:normal; color:var(--ink); font-size:max(calc(2.3*var(--u)), 10px); line-height:1.1; }
+.howRow p u{ text-decoration:none; color:#0c8f93; }
+.hi{ justify-self:center; display:flex; align-items:center; justify-content:center; font-style:normal; }
+.hiMeter{ width:calc(3.2*var(--u)); height:calc(8.4*var(--u)); background:var(--plum); border:calc(0.5*var(--u)) solid var(--ink); border-radius:calc(1.4*var(--u)); position:relative; overflow:hidden; }
+.hiMeter::before{ content:''; position:absolute; left:0; right:0; top:28%; height:30%; background:var(--teal); }
+.hiMeter b{ position:absolute; left:0; right:0; top:38%; height:10%; background:#fff; }
+.hiTime{ width:calc(8.4*var(--u)); height:calc(3.2*var(--u)); background:var(--plum); border:calc(0.5*var(--u)) solid var(--ink); border-radius:calc(1.6*var(--u)); position:relative; overflow:hidden; }
+.hiTime b{ position:absolute; left:0; top:0; bottom:0; width:64%; background:var(--sun); border-right:calc(0.4*var(--u)) solid var(--ink); }
+.hiStreak{ background:var(--coral); color:var(--cream); border:calc(0.5*var(--u)) solid var(--ink); border-radius:calc(2.4*var(--u)); font-size:calc(3*var(--u)); line-height:1;
+  padding:calc(0.9*var(--u)) calc(1.4*var(--u)) calc(0.6*var(--u)); }
+.hiPips{ gap:calc(0.35*var(--u)); }
+.hiPips b, .hiPips s{ display:block; flex:0 0 auto; width:calc(1.25*var(--u)); height:calc(1.25*var(--u)); border-radius:50%; border:calc(0.3*var(--u)) solid var(--ink); background:var(--teal); text-decoration:none; }
+.hiPips s{ background:#1d123333; }
+.hiRival{ width:calc(7*var(--u)); height:calc(7*var(--u)); border-radius:50%; border:calc(0.5*var(--u)) solid var(--ink); }
+.howPts{ display:flex; flex-wrap:wrap; gap:calc(0.8*var(--u)); justify-content:center; }
+.howPts span{ background:#1d123314; color:#4a3a6e; border-radius:calc(1.6*var(--u)); font-size:max(calc(1.5*var(--u)), 8px); line-height:1; padding:calc(0.7*var(--u)) calc(1.1*var(--u)) calc(0.5*var(--u)); }
+.howPts span b{ color:var(--ink); font-weight:normal; }
+#howClose{ align-self:center; font-family:inherit; cursor:pointer; font-size:calc(3*var(--u)); color:var(--ink); background:var(--teal);
+  border:calc(0.6*var(--u)) solid var(--ink); border-radius:calc(2.6*var(--u)); box-shadow:0 calc(0.9*var(--u)) 0 var(--ink);
+  padding:calc(1.2*var(--u)) calc(4*var(--u)) calc(0.9*var(--u)); }
+#howClose:active{ transform:translateY(calc(0.6*var(--u))); box-shadow:0 calc(0.3*var(--u)) 0 var(--ink); }
+#stage.portrait .howCard{ gap:calc(1.2*var(--u)); padding:calc(1.8*var(--u)) calc(1.8*var(--u)) calc(2*var(--u)); }
+#stage.portrait .howRow{ grid-template-columns:calc(7*var(--u)) 1fr; column-gap:calc(1.2*var(--u)); }
+#stage.portrait .hiTime{ width:calc(6.4*var(--u)); }
+#stage.portrait .hiRival{ width:calc(5.6*var(--u)); height:calc(5.6*var(--u)); }
+#pauseOverlay #howBtn2{ pointer-events:auto; }
+
+/* portrait: the goal box sits under the level row, and toasts under the goal box */
+#stage.portrait .bestCell{ top:calc(14.2*var(--u) + env(safe-area-inset-top, 0px)); }
+#stage.portrait #toasts{ top:calc(23*var(--u) + env(safe-area-inset-top, 0px)); }
+#qTop{ max-width:88cqw; line-height:1.3; }

@@ -171,11 +171,16 @@ function setCourt(id){
 /* the target shown in the HUD pill mid-run: the next score worth passing */
 let runStartBest = 0;
 function chaseTarget(){
-  if(mode === 'daily') return { label:'TODAY', score:bestDaily, rival:null };
+  // title/solo drive the goal box in the HUD: what you are trying to pass, in plain words
+  if(mode === 'daily'){
+    if(bestDaily > 0 && score <= bestDaily) return { label:'TODAY', title:"TODAY'S BEST", score:bestDaily, rival:null };
+    return { label:'TODAY', title: bestDaily > 0 ? 'NEW BEST TODAY' : 'DAILY SCORE', score:score, rival:null, solo:true };
+  }
+  // one goal at a time, and it is the same rival the banner and the sideline show
   const r = RIVALS.find(x => x.score > Math.max(score, runStartBest));
-  if(runStartBest > 0 && score <= runStartBest) return { label:'BEST', score:runStartBest, rival:null };
-  if(r) return { label:r.short, score:r.score, rival:r };
-  return { label:'BEST', score:Math.max(best, score), rival:null };
+  if(r) return { label:r.short, title:'BEAT ' + r.short, score:r.score, rival:r };
+  if(runStartBest > 0 && score <= runStartBest) return { label:'BEST', title:'YOUR BEST', score:runStartBest, rival:null };
+  return { label:'BEST', title:'NEW BEST', score:Math.max(best, score), rival:null, solo:true };
 }
 /* called on every make: did this basket pass a rival for the first time? */
 function rivalCrossed(prev, now){
@@ -229,7 +234,7 @@ function renderLadder(prevBest){
   msg.classList.toggle('win', p.beaten.length > 0);
   if(p.beaten.length){
     const last = p.beaten[p.beaten.length - 1];
-    msg.textContent = 'YOU BEAT ' + last.name + '!' + (p.newCourt ? '  NEW COURT: ' + COURTS[p.newCourt].name : '');
+    msg.textContent = (p.beaten.length > 1 ? 'YOU BEAT ' + p.beaten.length + ' RIVALS!' : 'YOU BEAT ' + last.name + '!') + (p.newCourt ? '  NEW COURT: ' + COURTS[p.newCourt].name : '');
   } else if(nx){
     const need = nx.score - score;
     msg.textContent = need <= 15 ? 'SO CLOSE — ' + need + ' MORE BEATS ' + nx.name : need + ' MORE TO BEAT ' + nx.name;
@@ -299,7 +304,7 @@ function renderRivalCard(){
     $('rvTag').textContent = 'RIVAL ' + (n + 1) + ' OF ' + RIVALS.length;
     $('rvName').textContent = nx.name;
     $('rvScore').textContent = nx.score;
-    $('rvPrize').textContent = nx.court ? 'wins ' + COURTS[nx.court].name : nx.kit ? 'wins ' + KITS[nx.kit].name : 'wins ' + RIVAL_BONUS + ' coins';
+    $('rvPrize').textContent = 'to beat · wins ' + (nx.court ? COURTS[nx.court].name : nx.kit ? KITS[nx.kit].name : RIVAL_BONUS + ' coins');
     setFace($('rvDot'), nx);
     $('rvSay').textContent = '“' + nx.say + '”';
   }
@@ -510,13 +515,13 @@ function vsIntro(){
   if(!nx || vsShownFor === nx.id) return;
   vsShownFor = nx.id;
   setFace($('qFace'), nx);
-  $('qBanner').classList.add('vs');
-  showBanner('VS ' + nx.name, '“' + nx.say + '”  ·  score ' + nx.score + ' to win ' + (nx.court ? COURTS[nx.court].name : nx.kit ? 'the ' + KITS[nx.kit].name + ' outfit' : RIVAL_BONUS + ' coins'));
+  showBanner('BEAT ' + nx.name, 'score ' + nx.score + ' to win ' + (nx.court ? COURTS[nx.court].name : nx.kit ? 'the ' + KITS[nx.kit].name + ' outfit' : RIVAL_BONUS + ' coins'),
+    '“' + nx.say + '”', true);
 }
 
 /* ── the reward moment: a new court or the champion outfit gets its own card ─ */
 function modalOpen(){
-  return ['saveOverlay','lockerOverlay','giftOverlay','unlockOverlay'].some(id => { const e = $(id); return !!e && !e.classList.contains('hidden'); });
+  return ['saveOverlay','lockerOverlay','giftOverlay','unlockOverlay','howOverlay'].some(id => { const e = $(id); return !!e && !e.classList.contains('hidden'); });
 }
 function courtPicture(pic, id){
   const b = pic.getContext('2d'), P = (COURTS[id] || COURTS.rooftop).paint;

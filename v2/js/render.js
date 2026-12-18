@@ -484,6 +484,10 @@ function drawMeter(){
   ctx.beginPath(); ctx.roundRect(mx - 5, mTop - 5, mW + 10, mH + 10, 12); ctx.fill();
   ctx.fillStyle = '#3a2468';
   ctx.beginPath(); ctx.roundRect(mx, mTop, mW, mH, 8); ctx.fill();
+  // name the bar: a first-time player should not have to guess what it measures
+  ctx.font = '10px Bungee, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+  ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText('POWER', mx + mW/2, mTop - 11);
+  ctx.fillStyle = '#fff3df'; ctx.fillText('POWER', mx + mW/2, mTop - 11);
   ctx.save();
   ctx.beginPath(); ctx.roundRect(mx, mTop, mW, mH, 8); ctx.clip();
   // charge fill (FLICKER strobes it)

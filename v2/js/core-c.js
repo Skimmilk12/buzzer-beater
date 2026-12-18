@@ -2,7 +2,7 @@
 let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0, lastPips=-1;
 const pipEls = $('qPips').children;
 const timeFillEl = $('timeFill'); let lastFillW = ''; let lastGhost = false, lastWarm = false, lastCoach = '';
-let lastChase = '', lastComboFill = -1;
+let lastChase = '', lastComboFill = -1, lastGoal = '', lastMods = null, lastStreakN = -1, lastHold = false;
 function updateHUD(){
   // the number waits for the sparks flying in from the basket, then counts up to meet them
   if(scoreShown > score) scoreShown = score;
@@ -17,13 +17,27 @@ function updateHUD(){
   }
   if(state === 'play'){
     // the pill always names the next score worth passing: your best, then the next rival
-    const ct = chaseTarget(), key = ct.label + ct.score;
+    const ct = chaseTarget(), key = ct.title + (ct.solo ? '' : ct.score);
+    const gc = $('goalCell');
     if(key !== lastChase){
-      if(lastChase !== '' && ct.rival){ const bc = $('bestLabel').parentNode; bc.classList.remove('swap'); void bc.offsetWidth; bc.classList.add('swap'); }
-      $('bestLabel').textContent = ct.label; bestEl.textContent = ct.score; lastChase = key;
+      if(lastChase !== ''){ gc.classList.remove('swap'); void gc.offsetWidth; gc.classList.add('swap'); }
+      $('bestLabel').textContent = ct.title;
+      bestEl.textContent = ct.score;
+      gc.classList.toggle('solo', !!ct.solo);
+      gc.classList.toggle('rival', !!ct.rival);
+      if(ct.rival) setFace($('goalFace'), ct.rival);
+      lastChase = key;
     }
-  } else lastChase = '';
-  const c = tut ? 'WARM-UP' : clock.toFixed(1);
+    // the goal box fills as the score closes in on the target
+    const gk = score + '/' + ct.score;
+    if(gk !== lastGoal){
+      $('goalNow').textContent = score;
+      $('goalFill').style.width = (ct.solo || !(ct.score > 0) ? 100 : clamp(score/ct.score, 0, 1)*100).toFixed(1) + '%';
+      lastGoal = gk;
+    }
+  } else { lastChase = ''; lastGoal = ''; }
+  // whole seconds until it gets tense, then tenths
+  const c = tut ? 'WARM-UP' : clock >= 10 ? String(Math.ceil(clock)) : clock.toFixed(1);
   if(c !== lastClockTxt){ clockEl.textContent = c; lastClockTxt = c; }
   // the time bar drains toward empty; a make visibly shoves it back up
   const fillW = tut ? '100%' : (clamp(clock/MAX_CLOCK, 0, 1)*100).toFixed(1) + '%';
@@ -31,7 +45,7 @@ function updateHUD(){
   if(fillW !== lastFillW){ timeFillEl.style.width = fillW; lastFillW = fillW; }
   clockCell.classList.toggle('low', state==='play' && clock <= 5 && clock > 0);
   if(quarter !== lastQuarter){
-    $('clockLabel').textContent = 'Q' + quarter;
+    $('clockLabel').textContent = 'LEVEL ' + quarter;
     lastQuarter = quarter;
   }
   const pipN = makes % MAKES_PER_Q;   // makes banked toward the next quarter
@@ -39,6 +53,17 @@ function updateHUD(){
     for(let i=0;i<pipEls.length;i++) pipEls[i].classList.toggle('on', i < pipN);
     lastPips = pipN;
   }
+  // the twists in force right now, always on screen
+  const mk = activeMods.join('+');
+  if(mk !== lastMods){
+    const row = $('modRow');
+    row.innerHTML = '';
+    for(const m of activeMods){ const c = document.createElement('span'); c.textContent = MOD_INFO[m].title; row.appendChild(c); }
+    lastMods = mk;
+  }
+  const hold = state === 'play' && levelHold > 0;
+  if(hold !== lastHold){ clockCell.classList.toggle('hold', hold); $('barLbl').textContent = hold ? 'PAUSED' : 'TIME'; lastHold = hold; }
+  if(streak !== lastStreakN){ $('streakN').textContent = streak; lastStreakN = streak; }
   const mult = multFor(streak);
   const st = '×' + mult;
   if(st !== lastStreakTxt){
@@ -84,7 +109,8 @@ function press(src){
   if(modalOpen()){
     // keyboard players can still answer the card in front of them
     if(src === 'key'){
-      if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(true);
+      if(!$('howOverlay').classList.contains('hidden')) closeHow();
+      else if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(true);
       else if(!$('giftOverlay').classList.contains('hidden')) collectGift();
     }
     return;
@@ -392,6 +418,16 @@ renderWallet(true);
 maybeGift();
 $('giftOverlay').addEventListener('pointerdown', e => e.stopPropagation());
 $('giftOverlay').addEventListener('click', e => e.stopPropagation());
+/* how-to-play card: opens from the title, the pause screen and the result screen */
+function openHow(){ setFace($('howFace'), nextRival(best) || RIVALS[RIVALS.length - 1]); $('howOverlay').classList.remove('hidden'); }
+function closeHow(){ $('howOverlay').classList.add('hidden'); }
+$('howOverlay').addEventListener('pointerdown', e => e.stopPropagation());
+$('howOverlay').addEventListener('click', e => { e.stopPropagation(); if(e.target === $('howOverlay')) closeHow(); });
+$('howClose').addEventListener('click', e => { e.stopPropagation(); closeHow(); });
+for(const id of ['howBtn','howBtn2','howBtn3']){
+  $(id).addEventListener('pointerdown', e => e.stopPropagation());
+  $(id).addEventListener('click', e => { e.stopPropagation(); openHow(); });
+}
 $('unlockOverlay').addEventListener('pointerdown', e => e.stopPropagation());
 $('unlockOverlay').addEventListener('click', e => { e.stopPropagation(); if(e.target === $('unlockOverlay')) closeUnlock(false); });
 $('ulBtn').addEventListener('click', e => { e.stopPropagation(); closeUnlock(true); });

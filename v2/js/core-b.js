@@ -92,12 +92,14 @@ const Portal = {
    a release inside the band is ALWAYS a swish */
 const MOD_POOL = ['WIND','DOUBLE_RIM','HURRY_UP','SNIPER','FLICKER'];
 const MOD_INFO = {
-  WIND:       { title:'BREEZE PICKS UP', sub:'watch the flag — the band compensates' },
-  DOUBLE_RIM: { title:'DOUBLE RIM',      sub:'no friendly bounces off the iron' },
-  HURRY_UP:   { title:'HURRY UP',        sub:'the meter is sprinting' },
-  SNIPER:     { title:'SNIPER',          sub:'half the band, all the trust' },
-  FLICKER:    { title:'FLICKER',         sub:'rooftop lights acting up' },
+  WIND:       { title:'WIND',       sub:'the wind pushes the ball. The teal band moves to match, so keep trusting it' },
+  DOUBLE_RIM: { title:'STIFF RIM',  sub:'shots that hit the rim no longer bounce in' },
+  HURRY_UP:   { title:'FAST METER', sub:'the power meter moves faster' },
+  SNIPER:     { title:'SMALL BAND', sub:'the teal band is half as big' },
+  FLICKER:    { title:'FLICKER',    sub:'the meter blinks. Keep your eyes on it' },
 };
+let bannerNote = '';  // a rival beaten on the same basket as a level-up rides on the level card
+let levelHold = 0;   // seconds the clock stays paused after a level-up, so the card can be read
 let quarter = 1, qModifiers = [], activeMods = [], wind = 0, goldenHoop = false, attemptsSinceBanner = 99;
 let hoop2 = null;   // twin-hoop possessions: a safe 2 and a deep 3 — power picks the shot
 const fadingHoops = [];   // replaced twin hoops fading out (so makes don't blink the hoop away)
@@ -154,7 +156,7 @@ function endTut(){
   tut = null; tutSeen = true;
   try{ localStorage.setItem('bbTut', '1'); }catch(e){}
   clock = START_CLOCK;
-  showBanner('GAME ON', 'the clock is running — every make adds time');
+  showBanner('GAME ON', 'the clock is running — every basket adds time', 'WARM-UP DONE');
   AudioFX.brassHit(0, [146.83, 220, 293.66], 0.35, 0.2, { sub:73.42, subVol:0.1 });
   AudioFX.swell(0.16);
   clockCell.classList.remove('gain'); void clockCell.offsetWidth; clockCell.classList.add('gain');
@@ -196,7 +198,7 @@ const MISSION_POOL = [
   { id:'score80', txt:'Score 80 in a run',         check: s => s.score >= 80 },
   { id:'streak6', txt:'Run a 6 streak',            check: s => s.bestStreak >= 6 },
   { id:'three4',  txt:'Make 4 threes in one run',  check: s => s.threes >= 4 },
-  { id:'q3',      txt:'Reach the 3rd quarter',     check: s => s.quarter >= 3 },
+  { id:'q3',      txt:'Reach level 3',                 check: s => s.quarter >= 3 },
   { id:'gold1',   txt:'Cash a golden hoop',        check: s => s.goldens >= 1 },
 ];
 function todaysMissions(day){
@@ -314,12 +316,13 @@ function moveHoop(){
     hoop2 = { tx: L.deepX[0] + u4*(L.deepX[1]-L.deepX[0]),
               try: L.deepY[0] + u5*(L.deepY[1]-L.deepY[0]), alpha: 0 };
     hoop2.x = hoop2.tx; hoop2.ry = hoop2.try;
-    popup('PICK YOUR SHOT', W/2, H*0.28, '#ffe9d6', 22);
+    popup('2 OR 3? YOUR PICK', W/2, H*0.28, '#ffe9d6', 22);
   }
   wind = activeMods.includes('WIND') ? (u6 < 0.5 ? -1 : 1)*(45 + ((u6*7) % 1)*70) : 0;
   goldenHoop = !hoop2 && streak > 0 && streak % 4 === 0;   // heat check: every 4th straight make
   if(goldenHoop){
-    popup('HEAT CHECK!', hoop.tx, hoop.try-70, '#ffd23f', 30);
+    popup('GOLD HOOP', hoop.tx, hoop.try-84, '#ffd23f', 30);
+    popup('DOUBLE POINTS', hoop.tx, hoop.try-60, '#fff3df', 16);
     [880, 1108.73, 1318.51].forEach((f, i) =>
       setTimeout(() => { if(AudioFX.ctx && !AudioFX.muted) AudioFX.beep(f, 0.08, 'triangle', 0.05); }, i*60));
   }
@@ -492,7 +495,7 @@ function startGame(m){
   threes = 0; goldens = 0; swishStreak = 0; pbCrossed = false; rattleT = 0;
   bestEl.textContent = mode === 'daily' ? bestDaily : best;
   $('bestLabel').textContent = mode === 'daily' ? 'TODAY' : 'BEST';
-  score = 0; clock = START_CLOCK; streak = 0;
+  score = 0; clock = START_CLOCK; streak = 0; levelHold = 0; bannerNote = '';
   runStartBest = mode === 'daily' ? bestDaily : best;
   resetJuice();
   stage.classList.remove('trayOpen');
@@ -540,7 +543,7 @@ function shareText(){
     '🏀 BUZZER BEATER — ' + (mode==='daily' ? 'Daily ' + dailyLabel() : 'Classic'),
     score + ' PTS · ' + name,
     story,
-    makes + '/' + attempts + ' FG · ' + swishes + ' swishes',
+    makes + '/' + attempts + ' shots made · ' + swishes + ' swishes',
     'beat that.'
   ];
   if(SHARE_URL) lines.push(SHARE_URL);
@@ -611,11 +614,11 @@ function endGame(){
   // a run that dies in the 1st quarter gets one line of coaching: why it ended, how to go further
   const toQ2 = MAKES_PER_Q - makes;
   $('overTip').innerHTML = (toQ2 <= 0 || (mode === 'classic' && makes > 0)) ? ''
-    : makes === 0 ? 'CATCH THE <b>TEAL BAND</b> FOR A SURE SWISH · EVERY MAKE <b>ADDS TIME</b>'
-    : 'EVERY MAKE <b>ADDS TIME</b> · ' + toQ2 + ' MORE ' + (toQ2 === 1 ? 'MAKE' : 'MAKES') + ' TO REACH THE <b>2ND QUARTER</b>';
+    : makes === 0 ? 'LET GO IN THE <b>TEAL BAND</b> AND IT ALWAYS GOES IN · EVERY BASKET <b>ADDS TIME</b>'
+    : 'EVERY BASKET <b>ADDS TIME</b> · ' + toQ2 + ' MORE ' + (toQ2 === 1 ? 'BASKET' : 'BASKETS') + ' TO REACH <b>LEVEL 2</b>';
   const [g, name] = gradeFor(score);
   $('gradeLine').textContent = name;
-  $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY — ' + dailyLabel() : 'FINAL';
+  $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY · ' + dailyLabel() : "TIME'S UP · FINAL SCORE";
   $('finalScoreEl').textContent = '0';
   $('newRecord').style.display = isRecord && score>0 ? 'block' : 'none';
   $('newRecord').textContent = mode === 'daily' ? "★ TODAY'S BEST ★" : '★ NEW SEASON HIGH ★';
@@ -623,6 +626,8 @@ function endGame(){
   $('stSw').textContent = swishes;
   $('stRun').textContent = bestStreak;
   $('stBb').textContent = bbCount;
+  $('stLv').textContent = quarter;
+  $('statLine').classList.toggle('noBb', bbCount === 0);
   $('overOverlay').classList.toggle('replay', !!bestShot);
   if(isRecord && score > 0){
     // let the confetti play in the clear before the stats panel covers it
@@ -690,6 +695,8 @@ function resolveShot(made, swish, bank, tg, b){
     makes++; if(swish) swishes++; if(bank) banks++;
     swishStreak = swish ? swishStreak + 1 : 0;
     const mult = multFor(streak);
+    // a basket that also clears the level: the level card carries the news, so nothing is printed over it
+    const levelUp = Math.floor(makes/MAKES_PER_Q) + 1 !== quarter;
     const deep = tgtX(tg) - LX > L.deepD;   // beyond the painted line: it's a three
     const wasGolden = goldenHoop;
     const perfect = !!(b && b.perfect);
@@ -709,7 +716,7 @@ function resolveShot(made, swish, bank, tg, b){
       if(AudioFX.ctx && !AudioFX.muted) AudioFX.master.gain.setTargetAtTime(0.35, AudioFX.ctx.currentTime, 0.05);
       Portal.happy();   // the portal's celebration hook, reserved for the signature moment
       popup('BUZZER BEATER!', W/2, H*0.37, '#ff2e63', 52);
-      popup('OVERTIME +12s', W/2, H*0.37+52, '#2de2e6', 26);
+      popup('TRIPLE POINTS · +12 SECONDS', W/2, H*0.37+46, '#2de2e6', LMODE === 'port' ? 18 : 24);
       spawnParts(60, hx, hy, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ff8c42'],
         shape:'rect', spMin:80, spMax:340, vy:-160, g:760, lifeMin:0.9, lifeMax:1.7, szMin:3, szMax:7 });
       shake(16);
@@ -733,31 +740,40 @@ function resolveShot(made, swish, bank, tg, b){
     const chasing = mode === 'daily' ? bestDaily : best;
     if(!pbCrossed && chasing > 0 && score > chasing){
       pbCrossed = true;
-      popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);
+      if(!levelUp) popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);
       AudioFX.swell(0.18);
     }
     const rv = rivalCrossed(score - pts, score);
     if(rv){
       // the win and the rival's last word stay up long enough to read
-      popup(rv.name + ' BEATEN!', W/2, H*0.2, '#ffd23f', 30, true);
-      popups[popups.length - 1].life = 2.4;
-      popup('“' + rv.lose.toUpperCase() + '”', W/2, H*0.2 + 30, '#fff3df', LMODE === 'port' ? 13 : 15, true);
-      popups[popups.length - 1].life = 2.4;
+      if(levelUp) bannerNote = rv.name + ' BEATEN!';
+      else {
+        popup(rv.name + ' BEATEN!', W/2, H*0.2, '#ffd23f', 30, true);
+        popups[popups.length - 1].life = 2.4;
+        popup('“' + rv.lose.toUpperCase() + '”', W/2, H*0.2 + 30, '#fff3df', LMODE === 'port' ? 13 : 15, true);
+        popups[popups.length - 1].life = 2.4;
+      }
       AudioFX.jingle(5, 10);
       sideBeaten(rv);
       spawnParts(46, W/2, H*0.22, { colors:['#ffc93c','#ff5d5d','#2de2e6','#fff3df'],
         shape:'rect', spMin:120, spMax:360, vy:-160, g:700, lifeMin:0.8, lifeMax:1.5, szMin:3, szMax:7 });
     }
+    // one readable line per basket: the points, and underneath the reasons they are what they are
     popup('+'+pts, hx, hy-46, wasGolden ? '#ffd23f' : '#ffb000', 34);
-    if(!wasBB && !tut) popup('+'+tBonus+'s', hx+56, hy-14, '#2de2e6', 17);
+    if(!tut) timeGainFx(tBonus);       // seconds are shown on the time bar itself, not next to the points
     const tags = [];
-    if(perfect) tags.push('PERFECT'); else if(swish) tags.push('SWISH!');
-    if(bank) tags.push('BANK!');
-    if(deep) tags.push('FROM DEEP');
-    if(wasGolden) tags.push('GOLDEN ×2');
-    if(tags.length && !wasBB) popup(tags.join(' · '), hx, hy-88, perfect ? '#ffd23f' : swish ? '#2de2e6' : '#ffe9d6', 22);
+    if(perfect) tags.push('PERFECT'); else if(swish) tags.push('SWISH');
+    if(bank) tags.push('BANK SHOT');
+    if(deep) tags.push('3-POINTER');
+    if(wasGolden) tags.push('GOLD ×2');
+    if(mult > 1) tags.push('×' + mult + (LMODE === 'port' ? '' : ' STREAK'));
+    if(tags.length && !wasBB) popup(tags.join(' · '), hx, hy-88, perfect ? '#ffd23f' : swish ? '#2de2e6' : '#ffe9d6', LMODE === 'port' ? 17 : 20);
     if(CALLOUTS[streak]){
-      popup(CALLOUTS[streak], W/2, H*0.315, streak>=5 ? '#ff2e63' : '#ff8c42', 40);
+      if(!levelUp){
+        popup(CALLOUTS[streak], W/2, H*0.315, streak>=5 ? '#ff2e63' : '#ff8c42', 40);
+        // say what the hot streak is worth, every time the multiplier steps up
+        if(mult > multFor(streak - 1)) popup('POINTS ×' + mult, W/2, H*0.315 + 30, '#fff3df', 20);
+      }
       AudioFX.swell(0.12 + Math.min(streak,10)*0.015);
       AudioFX.stinger(streak);
     }
@@ -805,7 +821,7 @@ function resolveShot(made, swish, bank, tg, b){
       if(!bestShot || prio > bestShot.prio){
         bestShot = { f: b.rec, prio, hx: tg.x, hy: tg.ry, deep,
                      golden: wasGolden, bb: wasBB,
-                     label: wasBB ? 'THE DAGGER' : wasGolden ? 'HEAT CHECK CASHED'
+                     label: wasBB ? 'THE DAGGER' : wasGolden ? 'GOLD HOOP CASHED'
                           : (deep && swish) ? 'DEEPEST SPLASH' : swish ? 'PURE' : 'THE HUSTLE' };
       }
     }
@@ -821,6 +837,7 @@ function resolveShot(made, swish, bank, tg, b){
     slumpT = 0.55; celebT = 0;     // v2: the shooter reacts
     sideReact('laugh', 0.8);
     if(lostStreak >= 3) buzz(40);
+    if(lostStreak >= 2 && clock > 0 && !bbAttempt) popup('STREAK LOST', W/2, H*0.3, '#ff5d5d', 24);
     streak = 0;
     swishStreak = 0;
     applyFireClass();
@@ -840,7 +857,7 @@ function resolveShot(made, swish, bank, tg, b){
     if(ending){
       bbCinema = false;
       AudioFX.muffle(false);   // surface gently into the groan
-      popup('NO GOOD', W/2, H*0.37, '#ffe9d6', 36);
+      popup("TIME'S UP", W/2, H*0.37, '#ffe9d6', 36);
       endGame();
     }
   }
@@ -858,11 +875,14 @@ function startQuarter(){
   }
   attemptsSinceBanner = 0;
   vCacheMap = {};
-  const ord = {2:'2ND',3:'3RD',4:'4TH'}[quarter] || quarter+'TH';
-  const head = quarter > 4
-    ? { title:'CRUNCH TIME', sub: activeMods.map(m=>MOD_INFO[m].title).join(' + ') }
-    : { title: MOD_INFO[activeMods[0]].title, sub: MOD_INFO[activeMods[0]].sub };
-  showBanner(ord + ' QUARTER', head.title + ' — ' + head.sub);
+  // the level card: what just happened, and the one thing that is new
+  const names = activeMods.map(m => MOD_INFO[m].title);
+  const sub = quarter > 4
+    ? 'two twists at once: ' + names.join(' + ')
+    : 'new: ' + names[0] + ' — ' + MOD_INFO[activeMods[0]].sub;
+  showBanner('LEVEL ' + quarter, sub, (bannerNote ? bannerNote + ' · ' : '') + 'LEVEL ' + (quarter - 1) + ' CLEARED · +3 COINS');
+  bannerNote = '';
+  levelHold = 2;        // the clock waits while the card is up (ticks in game time, so daily runs stay identical)
   // clearing a quarter pays: three coins and a burst of confetti
   earn(3, LX, LY - 70);
   spawnParts(40, W/2, H*0.3, { colors:['#ffc93c','#ff5d5d','#2de2e6','#fff3df'],
@@ -871,9 +891,10 @@ function startQuarter(){
   AudioFX.swell(0.16);
 }
 
-function showBanner(title, sub){
+function showBanner(title, sub, top, vs){
   const el = $('qBanner');
-  if(title.indexOf('VS ') !== 0) el.classList.remove('vs');
+  el.classList.toggle('vs', !!vs);
+  $('qTop').textContent = top || '';
   $('qTitle').textContent = title;
   $('qSub').textContent = sub;
   el.classList.remove('show');
@@ -892,7 +913,7 @@ function onBuzzer(){
     AudioFX.muffle(true);            // the whole world goes underwater
     AudioFX.crowdVox('gasp');
     AudioFX.crowdBase(0.005);        // the crowd holds its breath
-    popup('FOR THE WIN…', W/2, H*0.315, '#ffe9d6', 26);
+    popup('LAST SHOT…', W/2, H*0.315, '#ffe9d6', 26);
   } else {
     endGame();
   }
@@ -1074,7 +1095,8 @@ function tickGame(dt){
     if(tut && tut.noteT > 0) tut.noteT -= dt;
     if(clock > 0 && !tut){
       const before = clock;
-      clock = Math.max(0, clock - gdt);
+      if(levelHold > 0) levelHold -= gdt;
+      else clock = Math.max(0, clock - gdt);
       if(clock <= 5.2 && clock > 0 && Math.ceil(clock) !== Math.ceil(before)) AudioFX.tick();
       if(before > 0 && clock === 0) onBuzzer();
     }

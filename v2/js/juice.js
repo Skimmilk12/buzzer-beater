@@ -220,3 +220,11 @@ function sideBeaten(rv){
   if(side.r !== rv){ side.r = rv; side.a = 1; }
   side.mood = 'beaten'; side.t = 1.7;
 }
+
+/* seconds won by a basket pop on the time bar itself, so points and time never get mixed up */
+function timeGainFx(n){
+  const el = $('timeGain');
+  if(!el) return;
+  el.textContent = '+' + n + ' SEC';
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+}
