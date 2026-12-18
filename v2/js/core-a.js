@@ -553,7 +553,8 @@ function setSkyPad(){
   }
   SKYPAD = pad;
   const vh = H + pad;
-  stage.style.width = LMODE === 'port' ? 'min(100vw, calc(100vh * ' + (W/vh).toFixed(5) + '))' : L.widthCss;
+  // sized from the visible height in pixels, so a phone browser's address bar never hides the floor
+  stage.style.width = LMODE === 'port' ? 'min(100vw, ' + Math.ceil(window.innerHeight * W / vh) + 'px)' : L.widthCss;
   stage.style.aspectRatio = LMODE === 'port' ? W + ' / ' + vh : L.aspect;
 }
 function pickLayoutMode(){ return window.innerHeight > window.innerWidth ? 'port' : 'land'; }

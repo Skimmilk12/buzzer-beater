@@ -477,10 +477,12 @@ if('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
 
-let last = performance.now();
+let last = performance.now(), seenVW = window.innerWidth, seenVH = window.innerHeight;
 function frame(now){
   requestAnimationFrame(frame);
   // catch DPR-only changes (e.g. dragging between monitors) that fire no resize event
+  // some phone browsers change the visible height (address bar sliding away) without a resize event
+  if(window.innerWidth !== seenVW || window.innerHeight !== seenVH){ seenVW = window.innerWidth; seenVH = window.innerHeight; setSkyPad(); resize(); }
   if(cv.width !== Math.round(stage.clientWidth * Math.min(2, window.devicePixelRatio || 1))) resize();
   const dt = Math.min(0.05, (now-last)/1000);
   last = now;
