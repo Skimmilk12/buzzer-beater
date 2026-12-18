@@ -518,7 +518,9 @@ function popup(text, x, y, color, size, screen){
   }
   popups.push({ text, x: scr ? clamp(x, hw, W-hw) : x, y, color, size, t:0, life:1.1, scr });
 }
-function shake(mag){ shakeMag = Math.max(shakeMag, mag); shakeT = 0.35; }
+/* people who ask their device for less motion get no screen shake and softer flashes (looks only) */
+function calmMotion(){ try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } }
+function shake(mag){ if(calmMotion()) return; shakeMag = Math.max(shakeMag, mag); shakeT = 0.35; }
 
 /* ── core flow ─────────────────────────────────────────── */
 function startGame(m){

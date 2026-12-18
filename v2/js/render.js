@@ -831,7 +831,7 @@ function draw(){
 
   // tier flashes (GOD MODE entrance, fireworks) — brief, alpha-capped
   if(flashT > 0){
-    ctx.globalAlpha = Math.min(1, flashPeak * (flashT/flashDur));
+    ctx.globalAlpha = Math.min(1, flashPeak * (flashT/flashDur)) * (calmMotion() ? 0.35 : 1);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-40, -SKYPAD - 40, W + 80, H + SKYPAD + 80);
     ctx.globalAlpha = 1;
