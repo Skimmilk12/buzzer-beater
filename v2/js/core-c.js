@@ -322,6 +322,8 @@ function importSave(code){
     for(const k of Object.keys(data)){
       if(k !== 'v' && isSaveKey(k)) localStorage.setItem(k, String(data[k]));
     }
+    // a code made before won courts were stored has no list: clear this device's, so the courts are worked out again on reload
+    if(!('bbCourts' in data)) localStorage.removeItem('bbCourts');
   }catch(e){ return false; }
   return true;
 }

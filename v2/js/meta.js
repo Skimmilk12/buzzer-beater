@@ -117,8 +117,10 @@ loadKey('bbCourts', v => { ownedCourts = new Set(strList(v).filter(id => COURTS[
 if(!courtsKnown){
   const WAS = { street: 50, beach: 120, gym: 230, neon: 380 };
   for(const id in WAS) if(best >= WAS[id]) ownedCourts.add(id);
-  try{ localStorage.setItem('bbCourts', JSON.stringify([...ownedCourts])); }catch(e){}
 }
+// like outfits, a court the best score has won is written down, so a later change of scores cannot take it back
+for(const r of RIVALS) if(r.court && best >= r.score) ownedCourts.add(r.court);
+try{ localStorage.setItem('bbCourts', JSON.stringify([...ownedCourts])); }catch(e){}
 if(!LOOKS[look]) look = 'ace';
 if(!KITS[kit] || !ownedKits.has(kit)) kit = 'rookie';
 let KIT = Object.assign({}, LOOKS[look], KITS[kit]);
@@ -126,6 +128,8 @@ let KIT = Object.assign({}, LOOKS[look], KITS[kit]);
 function rivalsBeaten(b){ b = b === undefined ? best : b; let n = 0; for(const r of RIVALS) if(b >= r.score) n++; return n; }
 function nextRival(b){ b = b === undefined ? best : b; return RIVALS.find(r => r.score > b) || null; }
 function courtRival(id){ return RIVALS.find(r => r.court === id) || null; }
+/* the court a rival still has to give: none if the player already owns it (an older save can) */
+function prizeCourt(r){ return r && r.court && !ownedCourts.has(r.court) ? r.court : null; }
 function courtUnlocked(id){ const r = courtRival(id); return !r || ownedCourts.has(id) || best >= r.score; }
 function kitOwned(id){ return ownedKits.has(id); }
 // a save from another device may name a court this best score has not won
@@ -263,7 +267,7 @@ function renderLadder(prevBest){
     fill.style.transition = 'none'; fill.style.width = '0%';
     void fill.offsetWidth;
     fill.style.transition = ''; fill.style.width = at(score) + '%';
-    $('ldrPrize').textContent = nx.court ? 'WINS ' + COURTS[nx.court].name : nx.kit ? 'WINS ' + KITS[nx.kit].name : '+' + RIVAL_BONUS + ' COINS';
+    $('ldrPrize').textContent = prizeCourt(nx) ? 'WINS ' + COURTS[nx.court].name : nx.kit ? 'WINS ' + KITS[nx.kit].name : '+' + RIVAL_BONUS + ' COINS';
     $('ladderRow').style.display = '';
   } else $('ladderRow').style.display = 'none';
 }
@@ -317,7 +321,7 @@ function renderRivalCard(){
     $('rvTag').textContent = 'RIVAL ' + (n + 1) + ' OF ' + RIVALS.length + ' · SEE ALL ▸';
     $('rvName').textContent = nx.name;
     $('rvScore').textContent = nx.score;
-    $('rvPrize').textContent = 'to beat · wins ' + (nx.court ? COURTS[nx.court].name : nx.kit ? KITS[nx.kit].name : RIVAL_BONUS + ' coins');
+    $('rvPrize').textContent = 'to beat · wins ' + (prizeCourt(nx) ? COURTS[nx.court].name : nx.kit ? KITS[nx.kit].name : RIVAL_BONUS + ' coins');
     setFace($('rvDot'), nx);
     $('rvSay').textContent = '“' + nx.say + '”';
   }
@@ -534,7 +538,7 @@ function vsIntro(){
   if(!nx || vsShownFor === nx.id) return;
   vsShownFor = nx.id;
   setFace($('qFace'), nx);
-  showBanner('BEAT ' + nx.name, 'score ' + nx.score + ' to win ' + (nx.court ? COURTS[nx.court].name : nx.kit ? 'the ' + KITS[nx.kit].name + ' outfit' : RIVAL_BONUS + ' coins'),
+  showBanner('BEAT ' + nx.name, 'score ' + nx.score + ' to win ' + (prizeCourt(nx) ? COURTS[nx.court].name : nx.kit ? 'the ' + KITS[nx.kit].name + ' outfit' : RIVAL_BONUS + ' coins'),
     '“' + nx.say + '”', true);
 }
 

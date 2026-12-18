@@ -771,7 +771,7 @@ function resolveShot(made, swish, bank, tg, b){
         for(let i=0;i<6;i++) AudioFX.brassHit(0.5 + i*0.22, [i%2 ? 660 : 880], 0.18, 0.09);
       }
     }
-    if(wasGolden){ pts *= 2; goldens++; }
+    if(wasGolden){ pts *= 2; if(!rushGold) goldens++; }   // the gold-hoop mission wants a heat-check hoop, not a rush one
     if(deep) threes++;
     score += pts;
     const clockWas = clock;
@@ -861,13 +861,14 @@ function resolveShot(made, swish, bank, tg, b){
     AudioFX.swell(0.05 + mult*0.025);
     // adopt as the run's best shot? (the array reference keeps growing the tail)
     if(b && b.rec){
-      const prio = (wasBB ? 1000 : 0) + (wasGolden ? 500 : 0)
+      const heatGold = wasGolden && !rushGold;   // in a gold rush every hoop is gold, so it is not the highlight
+      const prio = (wasBB ? 1000 : 0) + (heatGold ? 500 : 0)
                  + (deep && swish ? 200 + (tgtX(tg) - LX) : 0)
                  + (swish ? 100 : 10) + streak;
       if(!bestShot || prio > bestShot.prio){
         bestShot = { f: b.rec, prio, hx: tg.x, hy: tg.ry, deep,
                      golden: wasGolden, bb: wasBB,
-                     label: wasBB ? 'THE DAGGER' : wasGolden ? 'GOLD HOOP CASHED'
+                     label: wasBB ? 'THE DAGGER' : heatGold ? 'GOLD HOOP CASHED'
                           : (deep && swish) ? 'DEEPEST SPLASH' : swish ? 'PURE' : 'THE HUSTLE' };
       }
     }
@@ -926,7 +927,7 @@ function startQuarter(){
   const names = activeMods.map(m => MOD_INFO[m].title);
   const sub = quarter > 4
     ? 'two twists at once: ' + names.join(' + ')
-    : 'new: ' + names[0] + ' — ' + MOD_INFO[activeMods[0]].sub;
+    : (MOD_INFO[activeMods[0]].good ? 'bonus level: ' : 'new: ') + names[0] + ' — ' + MOD_INFO[activeMods[0]].sub;
   // the clock rule changes on levels 2 to 4, and the card says so
   showBanner('LEVEL ' + quarter, sub, (bannerNote ? bannerNote + ' · ' : '') + 'LEVEL ' + (quarter - 1) + ' CLEARED · +3 COINS', false,
     quarter <= 4 ? 'a swish now adds +' + (5 - quarter) + ' sec · a perfect adds 1 more' : '');
@@ -966,7 +967,7 @@ function hudRects(){
 /* a beaten rival gets the announcement card to itself: face, last word, prize */
 function rivalCard(rv){
   setFace($('qFace'), rv);
-  showBanner(rv.name + ' BEATEN!', rv.court ? 'new court won: ' + COURTS[rv.court].name : rv.kit ? 'you won the ' + KITS[rv.kit].name + ' outfit' : '+' + RIVAL_BONUS + ' coins',
+  showBanner(rv.name + ' BEATEN!', prizeCourt(rv) ? 'new court won: ' + COURTS[rv.court].name : rv.kit ? 'you won the ' + KITS[rv.kit].name + ' outfit' : '+' + RIVAL_BONUS + ' coins',
     '“' + rv.lose + '”', true);
   levelHold = Math.max(levelHold, 1.6);   // the clock waits while the card is up (rivals are classic-only; the daily never gets here)
 }

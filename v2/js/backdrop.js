@@ -47,7 +47,15 @@ function paintBackdrop(){
    a dimmed copy of the court's own sky and floor colours instead of a flat dark. */
 function tintPage(sky, floor){
   try{
-    const px = (b, x, y) => { const d = b.getImageData(Math.round(x), Math.round(y), 1, 1).data; return [d[0], d[1], d[2]]; };
+    // read colours through a one-pixel scratch canvas, so the big backdrop layers are never read back
+    // (reading a canvas directly can make the browser stop drawing it on the graphics card)
+    if(!tintPage.pad) tintPage.pad = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    const pad = tintPage.pad; pad.canvas.width = pad.canvas.height = 1;
+    const px = (b, x, y) => {
+      pad.setTransform(1, 0, 0, 1, 0, 0); pad.clearRect(0, 0, 1, 1);
+      pad.drawImage(b.canvas, Math.round(x), Math.round(y), 1, 1, 0, 0, 1, 1);
+      const d = pad.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]];
+    };
     const dim = c => 'rgb(' + c.map((v, i) => Math.round(v*0.42 + [21, 12, 43][i]*0.58)).join(',') + ')';
     const sh = sky.canvas.height, fh = floor.canvas.height, f = FLOOR/H;
     const c0 = dim(px(sky, 1, 1)), c1 = dim(px(sky, 1, sh*f*0.55)), c2 = dim(px(sky, 1, sh*f - 3)), cf = dim(px(floor, 2, fh - 3));
