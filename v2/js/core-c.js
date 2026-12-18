@@ -352,7 +352,7 @@ function importSave(code){
 function toggleFullscreen(){
   const de = document.documentElement;
   if(document.fullscreenElement || document.webkitFullscreenElement){
-    (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document);
+    try{ const p = (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document); if(p && p.catch) p.catch(()=>{}); }catch(e){}
   } else if(de.requestFullscreen){
     de.requestFullscreen().catch(()=>{});
   } else if(de.webkitRequestFullscreen){
@@ -360,8 +360,9 @@ function toggleFullscreen(){
   }
   window.focus();
 }
-if(!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen){
-  $('fsBtn').style.display = 'none';   // iPhones: no element fullscreen API
+if((!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen)
+   || (document.fullscreenEnabled === false && document.webkitFullscreenEnabled !== true)){
+  $('fsBtn').style.display = 'none';   // iPhones have no element fullscreen; a portal's frame may forbid it (the portal has its own button)
 }
 /* one menu button: opens the settings tray, and pauses a live run while it's open */
 $('trayBtn').addEventListener('pointerdown', e => e.stopPropagation());
