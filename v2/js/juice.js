@@ -190,6 +190,13 @@ function tallyScore(el, to){
    the score, it never touches it. */
 const side = { r:null, mood:'idle', t:0, a:0 };
 function sideTick(dt){
+  if(state === 'play' && mode === 'duel' && Duel.foeRival){
+    // a duel: the other player stands courtside for the whole game
+    if(side.r !== Duel.foeRival){ side.r = Duel.foeRival; side.a = 0; side.mood = 'idle'; side.t = 0; }
+    if(side.t > 0){ side.t -= dt; if(side.t <= 0) side.mood = 'idle'; }
+    side.a = Math.min(1, side.a + dt*2.4);
+    return;
+  }
   if(state !== 'play' || mode !== 'classic' || tut){
     side.a = Math.max(0, side.a - dt*3);
     if(side.a <= 0) side.r = null;
@@ -225,7 +232,8 @@ function sideBeaten(rv){
 function timeGainFx(n){
   const el = $('timeGain');
   if(!el) return;
-  if(!(n > 0)){ el.classList.remove('pop'); return; }   // clock already full: nothing was added
-  el.textContent = '+' + n + ' SEC';
+  if(!n || isNaN(n)){ el.classList.remove('pop'); return; }   // clock already full: nothing was added
+  el.classList.toggle('loss', n < 0);
+  el.textContent = (n > 0 ? '+' : '−') + Math.abs(n) + ' SEC';
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
 }

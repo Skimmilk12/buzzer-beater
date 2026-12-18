@@ -3,6 +3,7 @@ let lastScoreTxt='', lastClockTxt='', lastStreakTxt='', lastQuarter=0, lastPips=
 const pipEls = $('qPips').children;
 const timeFillEl = $('timeFill'); let lastFillW = ''; let lastGhost = false, lastWarm = false, lastCoach = '';
 let lastChase = '', lastComboFill = -1, lastGoal = '', lastMods = null, lastStreakN = -1, lastHold = false;
+let lastFoeTxt = -1, goalMidDuel = false;
 function updateHUD(){
   // the number waits for the sparks flying in from the basket, then counts up to meet them
   if(scoreShown > score) scoreShown = score;
@@ -17,7 +18,7 @@ function updateHUD(){
   }
   if(state === 'play'){
     // the pill always names the next score worth passing: your best, then the next rival
-    const ct = chaseTarget(), key = ct.title + (ct.solo ? '' : ct.score);
+    const ct = chaseTarget(), key = ct.title + (ct.solo || ct.duel ? '' : ct.score);
     const gc = $('goalCell');
     if(key !== lastChase){
       if(lastChase !== ''){ gc.classList.remove('swap'); void gc.offsetWidth; gc.classList.add('swap'); }
@@ -28,19 +29,32 @@ function updateHUD(){
       if(ct.rival) setFace($('goalFace'), ct.rival);
       lastChase = key;
     }
+    if(ct.duel && lastFoeTxt !== ct.score){ bestEl.textContent = ct.score; lastFoeTxt = ct.score; }
     // the goal box fills as the score closes in on the target
     const gk = score + '/' + ct.score;
     if(gk !== lastGoal){
-      $('goalNow').textContent = score;
-      $('goalFill').style.width = (ct.solo || !(ct.score > 0) ? 100 : clamp(score/ct.score, 0, 1)*100).toFixed(1) + '%';
+      // one plain number: how many more points the target needs (a rival falls when you reach its score, a best when you pass it)
+      if(ct.duel){
+        // a duel: how far ahead or behind you are, and a bar that is your share of all the points scored
+        const d = score - ct.score;
+        $('goalNow').textContent = d === 0 ? 'TIED' : Math.abs(d);
+        $('goalMid').textContent = d === 0 ? '' : d > 0 ? ' AHEAD' : ' BEHIND';
+        gc.classList.toggle('behind', d < 0);
+        $('goalFill').style.width = (score + ct.score > 0 ? score/(score + ct.score)*100 : 50).toFixed(1) + '%';
+        goalMidDuel = true;
+      } else {
+        if(goalMidDuel){ $('goalMid').textContent = ' TO GO'; gc.classList.remove('behind'); goalMidDuel = false; }
+        $('goalNow').textContent = ct.solo ? score : Math.max(0, ct.score - score + (ct.rival ? 0 : 1));
+        $('goalFill').style.width = (ct.solo || !(ct.score > 0) ? 100 : clamp(score/ct.score, 0, 1)*100).toFixed(1) + '%';
+      }
       lastGoal = gk;
     }
-  } else { lastChase = ''; lastGoal = ''; }
+  } else { lastChase = ''; lastGoal = ''; lastFoeTxt = -1; }
   // whole seconds until it gets tense, then tenths
   const c = tut ? 'WARM-UP' : clock >= 10 ? String(Math.floor(clock)) : (Math.floor(clock*10)/10).toFixed(1);
   if(c !== lastClockTxt){ clockEl.textContent = c; lastClockTxt = c; }
   // the time bar drains toward empty; a make visibly shoves it back up
-  const fillW = tut ? '100%' : (clamp(clock/MAX_CLOCK, 0, 1)*100).toFixed(1) + '%';
+  const fillW = tut ? '100%' : (clamp(clock/(mode === 'duel' ? DUEL_SECS : MAX_CLOCK), 0, 1)*100).toFixed(1) + '%';
   if(!!tut !== lastWarm){ lastWarm = !!tut; clockCell.classList.toggle('warm', lastWarm); }
   if(fillW !== lastFillW){ timeFillEl.style.width = fillW; lastFillW = fillW; }
   clockCell.classList.toggle('low', state==='play' && clock <= 5 && clock > 0);
@@ -54,10 +68,12 @@ function updateHUD(){
     lastPips = pipN;
   }
   // the twists in force right now, always on screen
-  const mk = activeMods.join('+');
+  const mk = (house ? house.title + '|' : '') + activeMods.join('+');
   if(mk !== lastMods){
     const row = $('modRow');
     row.innerHTML = '';
+    if(house){ const c = document.createElement('span'); c.textContent = house.title; c.className = 'house'; row.appendChild(c); }
+    stage.classList.toggle('mods3', (house ? 1 : 0) + activeMods.length >= 3);
     for(const m of activeMods){ const c = document.createElement('span'); c.textContent = MOD_INFO[m].title; if(MOD_INFO[m].good) c.className = 'good'; row.appendChild(c); }
     lastMods = mk;
   }
@@ -68,7 +84,8 @@ function updateHUD(){
   const st = '×' + mult;
   if(st !== lastStreakTxt){
     const pill = $('comboPill'), was = parseInt(lastStreakTxt.slice(1)) || 1;
-    streakEl.textContent = st;
+    // spell out what the number does: the streak multiplies points (the word drops away on a narrow phone)
+    streakEl.innerHTML = (mult > 1 ? '<small class="lw">POINTS </small>' : '') + st;
     pill.className = 'pill comboPill m' + mult;
     void pill.offsetWidth;
     pill.classList.add(mult > was ? 'up' : (was > 1 ? 'broke' : 'idle'));
@@ -123,6 +140,7 @@ function press(src){
   }
   if(state === 'pause'){
     state = prevPauseState;
+    if(house && house.shotClock) shotT = house.shotClock;   // a fresh shot clock after a pause
     Portal.gameplayStart();
     $('pauseOverlay').classList.add('hidden');
     stage.classList.remove('trayOpen');
@@ -130,9 +148,10 @@ function press(src){
   }
   if(state === 'over'){
     // whole-stage taps wait out the overlay fade; R / RUN IT BACK stay at 250ms
-    if(performance.now() - overAt > 700) startGame();
+    if(mode !== 'duel' && performance.now() - overAt > 700) startGame();   // a duel's next game is a choice: its own buttons
     return;
   }
+  if(mode === 'duel' && clock <= 0) return;   // time is up: no new shot
   if(state === 'play' && ball && ball.held && !charging){
     charging = true; chargeSrc = src; chargeT = 0; chargeP = 0;
     AudioFX.chargeStart();
@@ -178,10 +197,11 @@ window.addEventListener('keydown', e => {
     else if(!$('rivalsOverlay').classList.contains('hidden')) closeRivals();
     else if(!$('lockerOverlay').classList.contains('hidden')) closeLocker();
     else if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(false);
+    else if(!$('duelOverlay').classList.contains('hidden')) Duel.back();
     else if(!$('saveOverlay').classList.contains('hidden')) $('closeSaveBtn').click();
     else if(!$('giftOverlay').classList.contains('hidden')) $('giftBtn').click();   // the gift is theirs either way
     else if(!modalOpen() && (state === 'play' || state === 'pause') && !document.fullscreenElement && !document.webkitFullscreenElement) togglePause();
-  } else if(e.code === 'KeyR' && state === 'over'){
+  } else if(e.code === 'KeyR' && state === 'over' && mode !== 'duel'){
     if(!modalOpen() &&
        !Portal.adActive &&
        performance.now() - overAt > 250) startGame();
@@ -196,7 +216,8 @@ $('muteBtn').addEventListener('pointerdown', e => {
 });
 $('againBtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('againBtn').addEventListener('click', () => {
-  if(state === 'over' && !Portal.adActive && performance.now() - overAt > 250) startGame();
+  if(state !== 'over' || Portal.adActive || performance.now() - overAt <= 250) return;
+  if(mode === 'duel') Duel.again(); else startGame();
 });
 
 function refreshDailySub(){
@@ -209,16 +230,19 @@ function applyTitleVariant(){
   // first-ever visit: just logo + PLAY + tap-anywhere; chips/missions appear from visit 2
   $('firstCta').style.display = firstVisit ? 'block' : 'none';
   document.querySelector('.subRow').style.display = firstVisit ? 'none' : 'flex';
+  $('duelBtn').style.display = firstVisit || !DUEL_URL ? 'none' : '';   // online play waits until the first game is done
   $('missionBox').style.display = firstVisit ? 'none' : 'block';
   $('rivalCard').style.display = firstVisit ? 'none' : '';
+  renderCourtLine();
   document.querySelector('#titleOverlay .howto').style.display = firstVisit ? '' : 'none';
 }
 function goTitle(){
   state = 'title';
+  house = null;   // the title screen shows standard hoops
   if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
   stage.classList.remove('playing');
   $('overOverlay').classList.add('hidden');
-  $('lockerOverlay').classList.add('hidden');
+  closeLocker();
   $('howOverlay').classList.add('hidden');
   $('rivalsOverlay').classList.add('hidden');
   $('titleOverlay').classList.remove('hidden');
@@ -235,6 +259,7 @@ function goTitle(){
   renderWallet(true);
   maybeGift();
   AudioFX.crowdBase(0.02);
+  Duel.onTitle();   // hang up an online duel, or go straight back to looking for a new opponent
 }
 /* Copy the score text. Inside a game portal's frame the modern clipboard is often switched off,
    so fall back to the old select-and-copy way before giving up. */
@@ -268,6 +293,7 @@ for(const id of ['classicBtn','dailyBtn','shareBtn','menuBtn','lockerBtn','locke
 }
 $('lockerOverlay').addEventListener('pointerdown', e => e.stopPropagation());
 $('lockerBtn').addEventListener('click', e => { e.stopPropagation(); openLocker(); });
+$('courtLine').addEventListener('click', e => { e.stopPropagation(); lockerTab = 'courts'; openLocker(); });
 $('lockerBackBtn').addEventListener('click', e => { e.stopPropagation(); closeLocker(); });
 $('ldEquipBtn').addEventListener('click', e => {
   e.stopPropagation();
@@ -304,7 +330,7 @@ $('musicBtn').addEventListener('click', e => {
 
 /* save backup — itch's shared iframe origin has a history of localStorage
    wipes, so players get a copy-paste escape hatch */
-const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbCourts','bbLastDay','bbGift','bbLook','bbBalls'];
+const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbCourts','bbLastDay','bbGift','bbLook','bbBalls','bbLife','bbDuelRec','bbDuelName'];
 const SAVE_PREFIXES = ['bbDaily-','bbMissions-'];
 function pruneOldDays(){
   // per-day keys older than a week serve no purpose — keep storage lean
@@ -411,10 +437,45 @@ $('importSaveBtn').addEventListener('click', e => {
   }
 });
 
+/* the pause card doubles as "where am I?": the goal, the clock, the streak and the level, in one sentence each */
+function renderPauseInfo(){
+  const box = $('pauseInfo'), rows = [];
+  if(tut){
+    rows.push(['WARM-UP', 'Make ' + TUT_MAKES + ' shots to start. The clock has not started yet.']);
+  } else if(mode === 'duel' && Duel.foeRival){
+    const d = score - Duel.foeScore, left = Math.ceil(Duel.clockLeft());
+    rows.push(['GOAL', 'Finish with more points than ' + Duel.foeRival.name + '. You are ' + (d === 0 ? 'level' : Math.abs(d) + (d > 0 ? ' ahead' : ' behind')) + '.']);
+    rows.push(['TIME', left + ' second' + (left === 1 ? '' : 's') + ' left. This is a live match, so the clock does not stop while you are here.']);
+    const m = multFor(streak);
+    rows.push(['STREAK', m > 1 ? streak + ' in a row: every basket pays ×' + m + '. One miss resets it.'
+      : 'Score 2 in a row and your points start to multiply.']);
+  } else {
+    const ct = chaseTarget(), left = Math.max(0, ct.score - score + (ct.rival ? 0 : 1));
+    rows.push(['GOAL', ct.rival ? 'Beat ' + ct.rival.name + ': ' + left + ' more point' + (left === 1 ? '' : 's') + ' before the clock runs out.'
+      : ct.solo ? (mode === 'daily' ? 'Score as much as you can before the clock runs out.' : 'New best! Every point now raises it.')
+      : (mode === 'daily' ? "Pass today's best of " : 'Pass your best of ') + ct.score + ': ' + left + ' more point' + (left === 1 ? '' : 's') + '.']);
+    rows.push(['TIME', Math.ceil(clock) + ' second' + (Math.ceil(clock) === 1 ? '' : 's') + ' left. Every basket adds more.']);
+    const m = multFor(streak);
+    rows.push(['STREAK', m > 1 ? streak + ' in a row: every basket pays ×' + m + '. One miss resets it.'
+      : 'Score 2 in a row and your points start to multiply.']);
+    const toGo = MAKES_PER_Q - (makes % MAKES_PER_Q);
+    rows.push(['LEVEL ' + quarter, toGo + ' more basket' + (toGo === 1 ? '' : 's') + ' to level ' + (quarter + 1)
+      + (activeMods.length ? '. This level: ' + activeMods.map(k => MOD_INFO[k].title).join(' and ') : '') + '.']);
+    if(house) rows.push(['COURT', COURTS[court].name + ' house rule: ' + house.sub + '.']);
+  }
+  box.textContent = '';
+  for(const [k, v] of rows){
+    const b = document.createElement('b'); b.textContent = k;
+    const s = document.createElement('span'); s.textContent = v;
+    box.appendChild(b); box.appendChild(s);
+  }
+}
 function togglePause(away){
   if(state === 'play'){
     // auto-pauses say why, so they don't read as something the player triggered
-    $('pauseWhy').textContent = away ? 'PAUSED — YOU LEFT THE GAME WINDOW' : 'GAME PAUSED';
+    $('pauseWhy').textContent = mode === 'duel' ? 'THE MATCH CLOCK KEEPS RUNNING' : away ? 'PAUSED — YOU LEFT THE GAME WINDOW' : 'GAME PAUSED';
+    $('duelQuitBtn').style.display = mode === 'duel' ? '' : 'none';
+    renderPauseInfo();
     prevPauseState = 'play';
     state = 'pause';
     charging = false; chargeSrc = null; chargeP = 0;
@@ -424,6 +485,7 @@ function togglePause(away){
     $('pauseOverlay').classList.remove('hidden');
   } else if(state === 'pause'){
     state = prevPauseState;
+    if(house && house.shotClock) shotT = house.shotClock;
     AudioFX.resume();
     Portal.gameplayStart();
     $('pauseOverlay').classList.add('hidden');
@@ -431,11 +493,11 @@ function togglePause(away){
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if(document.hidden && state === 'play') togglePause(true);
+  if(document.hidden && state === 'play' && mode !== 'duel') togglePause(true);   // a live duel cannot be paused
   // iOS can re-suspend the context after lock screen / calls — wake it
   else if(!document.hidden) AudioFX.resume();
 });
-window.addEventListener('blur', () => { if(state === 'play') togglePause(true); });
+window.addEventListener('blur', () => { if(state === 'play' && mode !== 'duel') togglePause(true); });
 
 /* ── main loop ─────────────────────────────────────────── */
 /* boot */
@@ -516,6 +578,7 @@ function frame(now){
   if(cv.width !== Math.round(stage.clientWidth * Math.min(2, window.devicePixelRatio || 1))) resize();
   const dt = Math.min(0.05, (now-last)/1000);
   last = now;
+  duelFrame();
   if(state !== 'pause') tickGame(dt);
   draw();
   updateHUD();

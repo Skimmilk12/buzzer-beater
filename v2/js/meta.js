@@ -44,7 +44,7 @@ function rivalFace(r){
   const c = document.createElement('canvas'); c.width = c.height = 150;
   const keep = KIT;
   try{
-    KIT = Object.assign({}, KIT, r.look);
+    KIT = r.id === 'duel-me' ? Object.assign({}, KIT) : Object.assign({}, KIT, r.look, { acc:null, pat:null });
     ctx.save(); ctx.setTransform(2.6, 0, 0, 2.6, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = r.col; ctx.fillRect(0, 0, 60, 60);
     drawHead(29, 35, 0, 0, false);
@@ -62,17 +62,37 @@ function setFace(el, r){
 }
 const RIVAL_BONUS = 40, MISSION_COINS = 15;
 
-/* outfits: every colour the shooter wears except skin and hair */
+/* How rare a thing is. The ladder is meant to be long: the first few items take minutes, the rare ones an evening,
+   the legendary ones many hours, and the mythic ones are there to be wanted more than owned. */
+const RARITY = {
+  common: { name:'COMMON',    col:'#b9b3cc', rank:0 },
+  rare:   { name:'RARE',      col:'#4fb4ff', rank:1 },
+  epic:   { name:'EPIC',      col:'#b57bff', rank:2 },
+  legend: { name:'LEGENDARY', col:'#ffc93c', rank:3 },
+  mythic: { name:'MYTHIC',    col:'#ff5fa8', rank:4 },
+};
+/* outfits: every colour the shooter wears except skin and hair, plus what the better ones add:
+   acc = things worn (shades, cape, crown…), pat = what the jersey itself does. cost -1 = cannot be bought:
+   it is won from a rival, or earned by a feat (see FEATS in locker.js). */
 const KITS = {
-  rookie:   { name:'ROOKIE',     cost:0,   jersey:'#fff3df', trim:'#ff5d5d', shorts:'#ff5d5d', shoe:'#ffffff', sole:'#1cc0ad', band:'#1cc0ad' },
-  city:     { name:'CITY BLUE',  cost:60,  jersey:'#3d7bff', trim:'#ffc93c', shorts:'#1f47b8', shoe:'#ffffff', sole:'#ffc93c', band:'#ffc93c' },
-  sunset:   { name:'SUNSET',     cost:60,  jersey:'#ff8a3c', trim:'#fff3df', shorts:'#7a2f9a', shoe:'#fff3df', sole:'#ff5d5d', band:'#fff3df' },
-  forest:   { name:'EVERGREEN',  cost:120, jersey:'#2faa72', trim:'#fff3df', shorts:'#fff3df', shoe:'#2faa72', sole:'#fff3df', band:'#ffc93c' },
-  gum:      { name:'BUBBLEGUM',  cost:120, jersey:'#ff7ab8', trim:'#ffffff', shorts:'#7af0e4', shoe:'#ffffff', sole:'#ff7ab8', band:'#ffffff' },
-  blackout: { name:'BLACKOUT',   cost:300, jersey:'#3a3358', trim:'#ffc93c', shorts:'#3a3358', shoe:'#ffc93c', sole:'#ffffff', band:'#ffc93c' },
-  royal:    { name:'ROYALTY',    cost:450, jersey:'#7a3fd6', trim:'#ffc93c', shorts:'#ffc93c', shoe:'#ffffff', sole:'#7a3fd6', band:'#ffc93c' },
-  ice:      { name:'ICE COLD',   cost:700, jersey:'#eaf8ff', trim:'#27b7e6', shorts:'#27b7e6', shoe:'#eaf8ff', sole:'#27b7e6', band:'#eaf8ff' },
-  champ:    { name:'CHAMPION',   cost:-1,  jersey:'#ffc93c', trim:'#ffffff', shorts:'#fff3df', shoe:'#ffc93c', sole:'#ffffff', band:'#ffffff', rival:'legend' },
+  rookie:   { name:'ROOKIE',     r:'common', cost:0,   jersey:'#fff3df', trim:'#ff5d5d', shorts:'#ff5d5d', shoe:'#ffffff', sole:'#1cc0ad', band:'#1cc0ad', say:'the day-one threads' },
+  city:     { name:'CITY BLUE',  r:'common', cost:60,  jersey:'#3d7bff', trim:'#ffc93c', shorts:'#1f47b8', shoe:'#ffffff', sole:'#ffc93c', band:'#ffc93c', say:'downtown colours' },
+  sunset:   { name:'SUNSET',     r:'common', cost:60,  jersey:'#ff8a3c', trim:'#fff3df', shorts:'#7a2f9a', shoe:'#fff3df', sole:'#ff5d5d', band:'#fff3df', say:'golden hour, all day' },
+  forest:   { name:'EVERGREEN',  r:'common', cost:150, jersey:'#2faa72', trim:'#fff3df', shorts:'#fff3df', shoe:'#2faa72', sole:'#fff3df', band:'#ffc93c', say:'fresh off the park court' },
+  gum:      { name:'BUBBLEGUM',  r:'common', cost:150, jersey:'#ff7ab8', trim:'#ffffff', shorts:'#7af0e4', shoe:'#ffffff', sole:'#ff7ab8', band:'#ffffff', say:'sweet, with a pop' },
+  blackout: { name:'BLACKOUT',   r:'rare', cost:500,  jersey:'#3a3358', trim:'#ffc93c', shorts:'#3a3358', shoe:'#ffc93c', sole:'#ffffff', band:'#ffc93c', acc:['shades'], say:'comes with the shades' },
+  pin:      { name:'PINSTRIPE',  r:'rare', cost:700,  jersey:'#fff3df', trim:'#27306b', shorts:'#fff3df', shoe:'#27306b', sole:'#ffffff', band:'#27306b', pat:'pin', patCol:'#27306b', acc:['cap'], cap:'#27306b', say:'old-school stripes and a cap' },
+  royal:    { name:'ROYALTY',    r:'rare', cost:900,  jersey:'#7a3fd6', trim:'#ffc93c', shorts:'#ffc93c', shoe:'#ffffff', sole:'#7a3fd6', band:'#ffc93c', say:'purple and gold' },
+  ice:      { name:'ICE COLD',   r:'rare', cost:1400, jersey:'#eaf8ff', trim:'#27b7e6', shorts:'#27b7e6', shoe:'#eaf8ff', sole:'#27b7e6', band:'#eaf8ff', acc:['phones'], phones:'#27b7e6', say:'headphones on, world off' },
+  ninja:    { name:'SHADOW',     r:'epic', cost:2500, jersey:'#2a2440', trim:'#ff3b5c', shorts:'#2a2440', shoe:'#2a2440', sole:'#ff3b5c', band:'#ff3b5c', acc:['mask'], say:'masked. nobody sees the shot coming' },
+  dj:       { name:'HEADLINER',  r:'epic', cost:3200, jersey:'#241650', trim:'#2de2e6', shorts:'#ff4fa3', shoe:'#2de2e6', sole:'#ff4fa3', band:'#ff4fa3', acc:['phones','shades'], phones:'#2de2e6', say:'neon, shades and the big headphones' },
+  hero:     { name:'CAPED',      r:'epic', cost:4200, jersey:'#12b8a6', trim:'#ffe66d', shorts:'#241650', shoe:'#ffe66d', sole:'#12b8a6', band:'#241650', acc:['cape','mask'], cape:'#ff5d5d', say:'a cape that flies when you do' },
+  astro:    { name:'MOONWALKER', r:'legend', cost:12000, jersey:'#f2f4fa', trim:'#ff8a3c', shorts:'#f2f4fa', shoe:'#d9deea', sole:'#ff8a3c', band:'#ff8a3c', acc:['helmet'], say:'a glass helmet, for very deep threes' },
+  gold:     { name:'GOLD RUSH',  r:'legend', cost:16000, jersey:'#ffc93c', trim:'#fff3df', shorts:'#e0a015', shoe:'#ffc93c', sole:'#fff3df', band:'#fff3df', pat:'shine', acc:['shades'], say:'solid gold that never stops gleaming' },
+  angel:    { name:'HALO',       r:'legend', cost:20000, jersey:'#ffffff', trim:'#ffe08a', shorts:'#fff3df', shoe:'#ffffff', sole:'#ffe08a', band:'#ffe08a', acc:['wings','halo'], say:'wings and a halo. heaven sent' },
+  champ:    { name:'CHAMPION',   r:'legend', cost:-1, rival:'legend', jersey:'#fff8e6', trim:'#ffc93c', shorts:'#ffc93c', shoe:'#ffc93c', sole:'#ffffff', band:'#ffc93c', acc:['cape','crown'], cape:'#d63a4a', say:'the crown, taken from THE LEGEND' },
+  flame:    { name:'ON FIRE',    r:'mythic', cost:-1, feat:'bb250', jersey:'#ff5a1f', trim:'#ffe08a', shorts:'#8f0f33', shoe:'#ffe08a', sole:'#ff2e63', band:'#ffe08a', pat:'shine', acc:['aura'], say:'you are literally on fire' },
+  cosmic:   { name:'COSMIC',     r:'mythic', cost:-1, feat:'days100', jersey:'#2a1060', trim:'#b78cff', shorts:'#120a3a', shoe:'#b78cff', sole:'#2de2e6', band:'#2de2e6', pat:'galaxy', acc:['orbit'], say:'a jersey cut from the night sky' },
 };
 /* players: who is taking the shot — all free, pick the one that feels like you */
 const LOOKS = {
@@ -83,15 +103,37 @@ const LOOKS = {
   rio:   { name:'RIO',   skin:'#c98a5c', skinShade:'#ad7046', hair:'#5a3320', style:'curls' },
   dash:  { name:'DASH',  skin:'#8a5433', skinShade:'#6f4028', hair:'#e6b84a', style:'buzz' },
 };
-/* balls you buy rather than earn */
+/* every ball that is not one of the badge balls: bought with coins, or (cost -1) earned by a feat.
+   pat = what is painted on it, tfx = what it leaves in the air, glow = the light it gives off */
 const SHOP_BALLS = {
-  mint:  { name:'FRESH',  c:['#d4fff7','#7af0e4','#2fae9c'], seam:'rgba(10,60,60,0.75)',    trail:'#7af0e4', cost:80 },
-  gum:   { name:'BUBBLE', c:['#ffd6ea','#ff7ab8','#c23f80'], seam:'rgba(90,10,50,0.75)',    trail:'#ff7ab8', cost:80 },
-  beach: { name:'SUNNY',  c:['#ffffff','#ffd23f','#ff5d5d'], seam:'rgba(29,18,51,0.7)',     trail:'#ffd23f', cost:200 },
-  lava:  { name:'MAGMA',  c:['#ffe08a','#ff5a1f','#5a0f0f'], seam:'rgba(255,220,120,0.75)', trail:'#ff5a1f', cost:200 },
-  void:  { name:'VOID',   c:['#6a5acd','#241650','#05030f'], seam:'rgba(45,226,230,0.85)',  trail:'#2de2e6', cost:400 },
+  mint:   { name:'FRESH',      r:'common', cost:80,   c:['#d4fff7','#7af0e4','#2fae9c'], seam:'rgba(10,60,60,0.75)',    trail:'#7af0e4', say:'minty' },
+  gum:    { name:'BUBBLE',     r:'common', cost:80,   c:['#ffd6ea','#ff7ab8','#c23f80'], seam:'rgba(90,10,50,0.75)',    trail:'#ff7ab8', say:'pink all over' },
+  beach:  { name:'BEACH BALL', r:'rare',   cost:500,  c:['#ffffff','#fff3df','#d9d3e8'], seam:'rgba(29,18,51,0.5)',     trail:'#ffd23f', pat:'wedges', w:['#ff5d5d','#ffd23f','#27b7e6'], say:'six panels of summer' },
+  melon:  { name:'MELON',      r:'rare',   cost:600,  c:['#a8ee8c','#4fbf55','#1f8a3a'], seam:'rgba(20,80,30,0.8)',     trail:'#ff5d7a', pat:'melon', say:'ripe' },
+  lava:   { name:'MAGMA',      r:'rare',   cost:800,  c:['#6a2418','#3a0d0a','#1c0504'], seam:'rgba(255,220,120,0.75)', trail:'#ff5a1f', pat:'cracks', tfx:'embers', say:'cracked rock, glowing from inside' },
+  void:   { name:'VOID',       r:'rare',   cost:1000, c:['#6a5acd','#241650','#05030f'], seam:'rgba(45,226,230,0.85)',  trail:'#2de2e6', glow:'void', say:'it hums' },
+  disco:  { name:'DISCO',      r:'epic',   cost:2500, c:['#f4f6ff','#b9c0d8','#6a708c'], seam:'rgba(0,0,0,0)',          trail:'#ffffff', pat:'disco', tfx:'sparkle', say:'a mirror ball that scatters light' },
+  moon:   { name:'FULL MOON',  r:'epic',   cost:3200, c:['#fbf8ea','#d5cfbb','#8d8a80'], seam:'rgba(0,0,0,0)',          trail:'#fff3df', pat:'craters', tfx:'stars', glow:'moon', say:'leaves a trail of stars' },
+  eye:    { name:'EYEBALL',    r:'epic',   cost:4000, c:['#ffffff','#f6f0f2','#cbbfc6'], seam:'rgba(0,0,0,0)',          trail:'#ff5d5d', pat:'eye', say:'it watches the hoop for you' },
+  pixel:  { name:'8-BIT',      r:'epic',   cost:5000, c:['#ffb066','#ed6a1f','#c44d10'], seam:'rgba(0,0,0,0)',          trail:'#ff9d52', pat:'pixel', tfx:'blocks', say:'from an older, blockier game' },
+  solid:  { name:'SOLID GOLD', r:'legend', cost:10000, c:['#fff6c2','#ffc93c','#b87400'], seam:'rgba(120,76,0,0.7)',    trail:'#ffd23f', pat:'shine', tfx:'coins', glow:'gold', say:'24 carat. it sheds gold in the air' },
+  comet:  { name:'COMET',      r:'legend', cost:14000, c:['#ffffff','#a9e8ff','#2a8fd6'], seam:'rgba(255,255,255,0.75)', trail:'#9fd0ff', pat:'ice', tfx:'fire', fc:'ice', glow:'ice', say:'burns cold, with a blue tail' },
+  thunder:{ name:'THUNDER',    r:'legend', cost:18000, c:['#565c9c','#1f2350','#0a0c26'], seam:'rgba(0,0,0,0)',         trail:'#ffe66d', pat:'bolt', tfx:'bolt', glow:'bolt', say:'a storm in a ball. lightning follows it' },
+  saturn: { name:'SATURN',     r:'legend', cost:-1, feat:'makes5k',  c:['#ffe7b0','#e8b86a','#a87830'], seam:'rgba(0,0,0,0)', trail:'#ffe7b0', pat:'bands', ring:true, tfx:'stars', say:'a ringed planet, in your hands' },
+  sun:    { name:'SUPERNOVA',  r:'mythic', cost:-1, feat:'score1500', c:['#ffffff','#ffe66d','#ff9a1f'], seam:'rgba(0,0,0,0)', trail:'#ffb000', pat:'sun', tfx:'fire', fc:'sun', glow:'sun', say:'a star. do not stare at it' },
+  hole:   { name:'BLACK HOLE', r:'mythic', cost:-1, feat:'makes25k', c:['#000000','#000000','#000000'], seam:'rgba(0,0,0,0)', trail:'#b78cff', pat:'hole', ring:true, tfx:'warp', glow:'void', say:'light cannot escape it. neither can the net' },
+  one:    { name:'THE ONE',    r:'mythic', cost:-1, feat:'all',      c:['#ffffff','#f0fbff','#bfe8ff'], seam:'rgba(0,0,0,0)', trail:'PRISM', pat:'one', tfx:'rainbow', glow:'white', say:'for the player who has everything' },
 };
 Object.assign(SKINS, SHOP_BALLS);
+/* the badge balls get a rarity too, and a little more to look at */
+{
+  const R = { default:'common', inferno:'common', gold:'common', splash:'rare', galaxy:'rare', eight:'rare', prism:'epic' };
+  for(const id in R) if(SKINS[id]) SKINS[id].r = R[id];
+  SKINS.galaxy.pat = 'stars'; SKINS.eight.pat = 'eight'; SKINS.prism.pat = 'prism'; SKINS.prism.tfx = 'sparkle';
+  const SAY = { default:'the day-one ball', inferno:'runs hot', gold:'money in the bank', splash:'nothing but net', galaxy:'full of stars',
+    eight:'call your shot', prism:'every colour at once, always turning' };
+  for(const id in SAY) if(SKINS[id]) SKINS[id].say = SAY[id];
+}
 
 let coins = 0, kit = 'rookie', ownedKits = new Set(['rookie']), lastPlayDay = '';
 let look = 'ace', ownedBalls = new Set();
@@ -180,21 +222,22 @@ function setLook(id){
 }
 function setCourt(id){
   if(!COURTS[id] || !courtUnlocked(id) || id === court) return;
-  court = id; saveMeta(); paintBackdrop();
+  court = id; saveMeta(); paintBackdrop(); renderCourtLine();
 }
 
 /* the target shown in the HUD pill mid-run: the next score worth passing */
 let runStartBest = 0;
 function chaseTarget(){
+  if(mode === 'duel' && Duel.foeRival) return { label:Duel.foeRival.short, title:'VS ' + Duel.foeRival.short, score:Duel.foeScore, rival:Duel.foeRival, duel:true };
   // title/solo drive the goal box in the HUD: what you are trying to pass, in plain words
   if(mode === 'daily'){
-    if(bestDaily > 0 && score <= bestDaily) return { label:'TODAY', title:"TODAY'S BEST", score:bestDaily, rival:null };
+    if(bestDaily > 0 && score <= bestDaily) return { label:'TODAY', title:"BEAT TODAY'S BEST", score:bestDaily, rival:null };
     return { label:'TODAY', title: bestDaily > 0 ? 'NEW BEST TODAY' : 'DAILY SCORE', score:score, rival:null, solo:true };
   }
   // one goal at a time, and it is the same rival the banner and the sideline show
   const r = RIVALS.find(x => x.score > Math.max(score, runStartBest));
   if(r) return { label:r.short, title:'BEAT ' + r.short, score:r.score, rival:r };
-  if(runStartBest > 0 && score <= runStartBest) return { label:'BEST', title:'YOUR BEST', score:runStartBest, rival:null };
+  if(runStartBest > 0 && score <= runStartBest) return { label:'BEST', title:'BEAT YOUR BEST', score:runStartBest, rival:null };
   return { label:'BEST', title:'NEW BEST', score:Math.max(best, score), rival:null, solo:true };
 }
 /* called on every make: did this basket pass a rival for the first time? */
@@ -233,6 +276,7 @@ function settleRun(prevBest){
   if(newCourt || newKit) queueUnlock(newCourt, newKit);
   if(gain > 0) addCoins(gain);
   saveMeta();
+  try{ lifeAddRun(lastPayout.gain); }catch(e){}          // the lifetime tallies the rarest gear is earned by
   renderLadder(prevBest);
   return lastPayout;
 }
@@ -333,153 +377,7 @@ function renderRivalCard(){
   for(let i=0;i<RIVALS.length;i++) pips.children[i].className = i < n ? 'on' : (i === n ? 'next' : '');
 }
 
-/* ── the locker: four tabs over one grid ─────────── */
-let lockerTab = 'balls', lockerSel = skin;
-const swatchBall = sk => 'radial-gradient(circle at 35% 30%, ' + sk.c[0] + ', ' + sk.c[1] + ' 60%, ' + sk.c[2] + ')';
-const swatchKit = k => 'linear-gradient(180deg, ' + k.jersey + ' 0 46%, ' + k.trim + ' 46% 56%, ' + k.shorts + ' 56% 100%)';
-const swatchLook = l => 'linear-gradient(180deg, ' + l.hair + ' 0 36%, ' + l.skin + ' 36% 100%)';
-const swatchCourt = c => 'linear-gradient(180deg, ' + c.sw[0] + ' 0 58%, ' + c.sw[1] + ' 58% 100%)';
-function lockerItems(){
-  if(lockerTab === 'looks') return Object.keys(LOOKS).map(id => {
-    const l = LOOKS[id];
-    return { id, name:l.name, sw:swatchLook(l), has:true, on: look === id, desc:'free — pick the one that feels like you', cost:-1 };
-  });
-  if(lockerTab === 'kits') return Object.keys(KITS).map(id => {
-    const k = KITS[id], has = kitOwned(id);
-    return { id, name:k.name, sw:swatchKit(k), has, on: kit === id,
-      desc: has ? (id === 'rookie' ? 'the day-one threads' : 'yours') : k.rival ? 'beat ' + RIVALS.find(r => r.id === k.rival).name + ' to win it' : 'costs ' + k.cost + ' coins',
-      cost: k.cost };
-  });
-  if(lockerTab === 'courts') return Object.keys(COURTS).map(id => {
-    const c = COURTS[id], has = courtUnlocked(id), r = courtRival(id);
-    return { id, name:c.name, sw:swatchCourt(c), has, on: court === id,
-      desc: has ? c.desc : 'beat ' + r.name + ' (' + r.score + ') to win it', cost:-1, lock: r ? 'BEAT ' + r.short : '' };
-  });
-  return ['default', ...BADGES.map(b => b.id), ...Object.keys(SHOP_BALLS)].map(id => {
-    const sk = SKINS[id], b = BADGES.find(x => x.id === id), shop = !!SHOP_BALLS[id];
-    const has = id === 'default' || unlocked.has(id) || ownedBalls.has(id);
-    return { id, name:sk.name, sw:swatchBall(sk), has, on: skin === id,
-      desc: id === 'default' ? 'the day-one ball' : shop ? (has ? 'yours' : 'costs ' + sk.cost + ' coins')
-          : (has ? 'unlocked — ' + b.desc : b.desc + ' to unlock'),
-      cost: shop ? sk.cost : -1, lock: b ? 'EARN IT' : '' };
-  });
-}
-function lockerEquipped(){ return lockerTab === 'kits' ? kit : lockerTab === 'courts' ? court : lockerTab === 'looks' ? look : skin; }
-function renderBadgeWall(){
-  const wall = $('lockerGrid');
-  if(!wall) return;
-  wall.innerHTML = '';
-  const items = lockerItems();
-  if(!items.some(it => it.id === lockerSel)) lockerSel = lockerEquipped();
-  for(const it of items){
-    const cell = document.createElement('div');
-    cell.className = 'skinCell' + (lockerTab === 'kits' || lockerTab === 'courts' ? ' sq' : '') + (it.has ? '' : ' locked')
-      + (it.on ? ' equipped' : '') + (lockerSel === it.id ? ' sel' : '');
-    const dot = document.createElement('i');
-    dot.style.background = it.sw;
-    const lbl = document.createElement('span');
-    lbl.textContent = it.has ? it.name : (it.cost > 0 ? it.cost : (it.lock || 'LOCKED'));
-    if(!it.has && it.cost > 0) lbl.className = 'price';
-    cell.appendChild(dot); cell.appendChild(lbl);
-    cell.addEventListener('pointerdown', e => e.stopPropagation());
-    cell.addEventListener('click', e => {
-      e.stopPropagation();
-      lockerSel = it.id;
-      if(it.has) lockerEquip(it.id);
-      renderBadgeWall();
-    });
-    wall.appendChild(cell);
-  }
-  renderLockerDetail(lockerSel);
-  for(const t of ['looks','balls','kits','courts']) $('tab_' + t).classList.toggle('on', lockerTab === t);
-  const ballsOwned = 1 + unlocked.size + ownedBalls.size, kitsOwned = ownedKits.size,
-        courtsOwned = Object.keys(COURTS).filter(courtUnlocked).length;
-  $('tab_balls').lastChild.textContent = ' ' + ballsOwned + '/' + (1 + BADGES.length + Object.keys(SHOP_BALLS).length);
-  $('tab_kits').lastChild.textContent = ' ' + kitsOwned + '/' + Object.keys(KITS).length;
-  $('tab_courts').lastChild.textContent = ' ' + courtsOwned + '/' + Object.keys(COURTS).length;
-  lockerCount = ballsOwned + kitsOwned + courtsOwned;
-  renderShopNudge();
-}
-/* what the wallet can buy right now, and the next thing worth saving for */
-let lockerCount = 0;
-function shopList(){
-  const out = [];
-  for(const id in KITS) if(KITS[id].cost > 0 && !ownedKits.has(id)) out.push({ tab:'kits', id, name:KITS[id].name, cost:KITS[id].cost, what:'OUTFIT' });
-  for(const id in SHOP_BALLS) if(!ownedBalls.has(id)) out.push({ tab:'balls', id, name:SHOP_BALLS[id].name, cost:SHOP_BALLS[id].cost, what:'BALL' });
-  return out.sort((a, b) => a.cost - b.cost);
-}
-function shopNudge(){
-  const l = shopList();
-  if(!l.length) return null;
-  const can = l.filter(x => x.cost <= coins);
-  if(can.length) return { can:true, item:can[can.length - 1] };
-  return { can:false, item:l[0], need:l[0].cost - coins };
-}
-function renderShopNudge(){
-  const btn = $('lockerBtn'), sub = $('lockerSub');
-  if(!btn || !sub) return;
-  const n = shopNudge(), can = !!(n && n.can);
-  btn.classList.toggle('can', can);
-  sub.textContent = can ? 'NEW GEAR TO BUY' : lockerCount + ' ITEMS';
-}
-/* from the result screen: straight to the thing you can now afford */
-function openShopAt(item){
-  goTitle();
-  $('giftOverlay').classList.add('hidden');
-  lockerTab = item.tab;
-  openLocker();
-  lockerSel = item.id;
-  renderBadgeWall();
-}
-function lockerEquip(id){
-  if(lockerTab === 'kits') setKit(id);
-  else if(lockerTab === 'courts') setCourt(id);
-  else if(lockerTab === 'looks') setLook(id);
-  else { skin = id; try{ localStorage.setItem('bbSkin', id); }catch(_){} }
-}
-function renderLockerDetail(id){
-  const it = lockerItems().find(x => x.id === id);
-  if(!it) return;
-  const sw = $('ldSwatch');
-  sw.style.background = it.sw;
-  sw.classList.toggle('sq', lockerTab === 'kits' || lockerTab === 'courts');
-  $('ldName').textContent = it.name;
-  $('ldDesc').textContent = it.desc;
-  const btn = $('ldEquipBtn');
-  const buyable = !it.has && it.cost > 0;
-  btn.textContent = it.has ? (it.on ? 'EQUIPPED' : 'EQUIP')
-    : buyable ? (coins >= it.cost ? 'BUY · ' + it.cost : 'NEED ' + (it.cost - coins) + ' MORE') : 'LOCKED';
-  btn.classList.toggle('locked', !it.has && !(buyable && coins >= it.cost));
-  btn.classList.toggle('buy', buyable && coins >= it.cost);
-}
-function lockerAction(){
-  const it = lockerItems().find(x => x.id === lockerSel);
-  if(!it) return;
-  if(it.has){ lockerEquip(it.id); }
-  else if(it.cost > 0 && coins >= it.cost && (lockerTab === 'kits' || lockerTab === 'balls')){
-    coins -= it.cost;
-    if(lockerTab === 'kits'){ ownedKits.add(it.id); setKit(it.id); }
-    else { ownedBalls.add(it.id); skin = it.id; try{ localStorage.setItem('bbSkin', it.id); }catch(_){} }
-    saveMeta(); renderWallet();
-    AudioFX.jingle(5, 8);
-    addToast(lockerTab === 'kits' ? 'NEW OUTFIT — ' + it.name : 'NEW BALL — ' + it.name, lockerTab === 'kits' ? 'looking sharp' : 'fresh out the box');
-  } else return;
-  renderBadgeWall();
-}
-function setLockerTab(t){
-  lockerTab = t; lockerSel = lockerEquipped();
-  renderBadgeWall();
-}
-function openLocker(){
-  if(state !== 'title') return;
-  lockerSel = lockerEquipped();
-  renderBadgeWall();
-  $('lockerOverlay').classList.remove('hidden');
-}
-function closeLocker(){
-  $('lockerOverlay').classList.add('hidden');
-  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
-}
+/* the locker itself (its screen, the gear art, the long-haul feats) lives in locker.js */
 
 /* ── daily gift: a reason to open the game tomorrow ─ */
 const GIFTS = [10, 15, 20, 25, 30, 40, 60];
@@ -524,6 +422,25 @@ function collectGift(){
   addToast('DAILY GIFT — DAY ' + n, '+' + GIFTS[n - 1] + ' coins');
 }
 
+/* a house rule is spelled out on the first three games on its court (looks only; counted in memory if storage is blocked) */
+const houseSeen = {};
+function houseRuleDue(){
+  let n = houseSeen[court] || 0;
+  try{ n = Math.max(n, parseInt(localStorage.getItem('bbRule_' + court) || '0', 10) || 0); }catch(e){}
+  if(n >= 3) return false;
+  houseSeen[court] = n + 1;
+  try{ localStorage.setItem('bbRule_' + court, String(n + 1)); }catch(e){}
+  return true;
+}
+/* the title screen names the court in play and its rule, once there is more than one court to choose from */
+function renderCourtLine(){
+  const el = $('courtLine'); if(!el) return;
+  const owned = Object.keys(COURTS).filter(courtUnlocked).length;
+  el.style.display = (firstVisit || owned < 2) ? 'none' : '';
+  el.textContent = '';
+  const add = (tag, txt) => { const n = document.createElement(tag); n.textContent = txt; el.appendChild(n); };
+  add('small', 'COURT'); add('b', COURTS[court].name); add('em', courtRuleText(court)); add('u', 'CHANGE ▸');
+}
 /* run intro: name the rival once whenever the target changes */
 let vsShownFor = '';
 function vsIntro(){
@@ -533,18 +450,29 @@ function vsIntro(){
     showBanner('DAILY CHALLENGE', bestDaily > 0 ? 'same hoops as before — beat your ' + bestDaily : 'everyone in the world gets the same hoops today', dailyLabel());
     return;
   }
+  if(mode === 'duel' && Duel.foeRival){
+    setFace($('qFace'), Duel.foeRival);
+    showBanner('60 SECONDS', 'most points wins · you both get the same hoops', 'VS ' + Duel.foeRival.name, true, 'baskets add points, not time');
+    return;
+  }
   if(mode !== 'classic') return;
   const nx = nextRival(best);
-  if(!nx || vsShownFor === nx.id) return;
+  // a court with a house rule says so for its first few games; after that the tag under the level is enough
+  const tellRule = house && houseRuleDue();
+  if(!nx || vsShownFor === nx.id){
+    if(tellRule){ showBanner(house.title, house.sub, COURTS[court].name + ' · HOUSE RULE'); levelHold = Math.max(levelHold, 2); }
+    return;
+  }
   vsShownFor = nx.id;
   setFace($('qFace'), nx);
   showBanner('BEAT ' + nx.name, 'score ' + nx.score + ' to win ' + (prizeCourt(nx) ? COURTS[nx.court].name : nx.kit ? 'the ' + KITS[nx.kit].name + ' outfit' : RIVAL_BONUS + ' coins'),
-    '“' + nx.say + '”', true);
+    '“' + nx.say + '”', true, tellRule ? 'house rule — ' + house.sub : '');
+  if(house) levelHold = Math.max(levelHold, 2);   // on a rule court the clocks wait for the card
 }
 
 /* ── the reward moment: a new court or the champion outfit gets its own card ─ */
 function modalOpen(){
-  return ['saveOverlay','lockerOverlay','giftOverlay','unlockOverlay','howOverlay','rivalsOverlay'].some(id => { const e = $(id); return !!e && !e.classList.contains('hidden'); });
+  return ['saveOverlay','lockerOverlay','giftOverlay','unlockOverlay','howOverlay','rivalsOverlay','duelOverlay'].some(id => { const e = $(id); return !!e && !e.classList.contains('hidden'); });
 }
 function courtPicture(pic, id){
   const b = pic.getContext('2d'), P = (COURTS[id] || COURTS.rooftop).paint;
@@ -574,6 +502,7 @@ function queueUnlock(newCourt, newKit){
       $('ulHead').textContent = 'NEW COURT UNLOCKED';
       $('ulName').textContent = COURTS[newCourt].name;
       $('ulWhy').textContent = 'you beat ' + courtRival(newCourt).name + ' — it is yours';
+      $('ulRule').textContent = COURT_RULES[newCourt] ? 'house rule — ' + courtRuleText(newCourt) : '';
       $('ulBtn').textContent = 'PLAY ON IT';
       pic.style.display = ''; sw.style.display = 'none';
       courtPicture(pic, newCourt);
@@ -581,6 +510,7 @@ function queueUnlock(newCourt, newKit){
       $('ulHead').textContent = 'NEW OUTFIT UNLOCKED';
       $('ulName').textContent = KITS[newKit].name;
       $('ulWhy').textContent = 'you beat THE LEGEND — only champions wear it';
+      $('ulRule').textContent = '';
       $('ulBtn').textContent = 'WEAR IT';
       pic.style.display = 'none'; sw.style.display = '';
       sw.style.background = swatchKit(KITS[newKit]);

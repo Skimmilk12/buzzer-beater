@@ -69,7 +69,7 @@ function ik(ax, ay, bx, by, l1, l2, dir){
 }
 
 /* the ball ------------------------------------------------ */
-function drawBallShape(b, live){
+function drawBallShape(b, live, skO){
   ctx.save();
   ctx.translate(b.x, b.y);
   const sp = Math.hypot(b.vx, b.vy);
@@ -97,7 +97,9 @@ function drawBallShape(b, live){
   ctx.rotate(b.rot);
   ctx.globalAlpha = b.alpha;
   const R2 = BALL_R + 1.5;
-  const sk = SKINS[skin] || SKINS.default;
+  const sk = skO || SKINS[skin] || SKINS.default;
+  const fancy = !!(sk.pat || sk.glow || sk.ring) && typeof ballUnder === 'function';
+  if(fancy) ballUnder(sk, R2, b);          // glows, rings and coronas that sit behind the ball
   ctx.fillStyle = INK;
   ctx.beginPath(); ctx.arc(0, 0, R2 + 2.2, 0, Math.PI*2); ctx.fill();
   const g = ctx.createRadialGradient(-4, -5, 2, 0, 0, R2 + 1);
@@ -106,13 +108,41 @@ function drawBallShape(b, live){
   ctx.beginPath(); ctx.arc(0, 0, R2, 0, Math.PI*2); ctx.fill();
   ctx.save();
   ctx.beginPath(); ctx.arc(0, 0, R2, 0, Math.PI*2); ctx.clip();
-  ctx.strokeStyle = sk.seam; ctx.lineWidth = 1.9;
-  ctx.beginPath(); ctx.moveTo(-R2, 0); ctx.lineTo(R2, 0); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(0, -R2); ctx.lineTo(0, R2); ctx.stroke();
-  ctx.beginPath(); ctx.arc(-R2*1.25, 0, R2*1.05, -1, 1); ctx.stroke();
-  ctx.beginPath(); ctx.arc(R2*1.25, 0, R2*1.05, Math.PI-1, Math.PI+1); ctx.stroke();
+  // a patterned ball paints its own face; plain ones (and a few patterns) keep the classic seams
+  if(!(fancy && sk.pat && ballPat(sk, R2, b))){
+    ctx.strokeStyle = sk.seam; ctx.lineWidth = 1.9;
+    ctx.beginPath(); ctx.moveTo(-R2, 0); ctx.lineTo(R2, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -R2); ctx.lineTo(0, R2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-R2*1.25, 0, R2*1.05, -1, 1); ctx.stroke();
+    ctx.beginPath(); ctx.arc(R2*1.25, 0, R2*1.05, Math.PI-1, Math.PI+1); ctx.stroke();
+  }
   ctx.restore();
+  if(fancy) ballOver(sk, R2, b);           // the front half of a ring, sparks in orbit
   ctx.restore();
+}
+/* the streak behind a ball in flight, and whatever its skin leaves in the air */
+function drawTrail(tr, sk, tier, nowMs){
+  const trailC = tier >= 4 ? 'hsl(' + ((nowMs/8)%360) + ',90%,65%)'
+    : tier >= 3 ? '#9fd0ff'
+    : tier >= 2 ? '#ffd23f'
+    : tier >= 1 ? '#ff8c42'
+    : (sk.trail === 'PRISM' ? 'hsl(' + ((nowMs/8)%360) + ',90%,65%)' : sk === SKINS.default ? CREAM : sk.trail);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = trailC;
+  const n = tr.length;
+  const seg = (from, to, wdt, alpha) => {
+    ctx.globalAlpha = alpha; ctx.lineWidth = wdt;
+    ctx.beginPath();
+    ctx.moveTo(tr[from].x, tr[from].y);
+    for(let i=from+1;i<=to;i++) ctx.lineTo(tr[i].x, tr[i].y);
+    ctx.stroke();
+  };
+  const a = Math.floor(n/3), b2 = Math.floor(2*n/3);
+  if(a > 0) seg(0, a, 4, 0.16);
+  if(b2 > a) seg(a, b2, 8, 0.24);
+  if(n-1 > b2) seg(b2, n-1, 13, 0.34);
+  ctx.globalAlpha = 1;
+  if(sk.tfx && typeof trailFx === 'function') trailFx(sk, tr, nowMs);
 }
 
 /* the hoop ------------------------------------------------ */
@@ -155,16 +185,19 @@ function drawHoopAt(hx, hy, opts){
   ctx.beginPath(); ctx.roundRect(bx, hy - 86.6, 10, 101.2, 2.4); ctx.fill();
   ctx.fillStyle = golden ? '#ffc93c' : '#ff5d5d';
   ctx.fillRect(bx, hy - 44, 3.4, 40);
-  // "3" badge for deep hoops
-  if(opts.deep){
+  // what this hoop pays, in words, on every hoop in a game
+  // (it steps out while an announcement card is sitting where it would be)
+  const tagY = hy - 101;
+  if((opts.pts || opts.deep) && !(performance.now() < bannerUntil && w2sY(tagY) < bannerBottom + 16)){
+    const txt = hoopPts(!!opts.deep) + ' PTS', cx = bx + 5, cy = tagY, w = 46, h = 19;
     ctx.fillStyle = INK;
-    ctx.beginPath(); ctx.arc(bx + 5, hy - 103, 12.2, 0, Math.PI*2); ctx.fill();
-    ctx.fillStyle = '#ffc93c';
-    ctx.beginPath(); ctx.arc(bx + 5, hy - 103, 9.8, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(cx - w/2 - 2.6, cy - h/2 - 2.6, w + 5.2, h + 5.2, 9); ctx.fill();
+    ctx.fillStyle = opts.deep ? '#ffc93c' : CREAM;
+    ctx.beginPath(); ctx.roundRect(cx - w/2, cy - h/2, w, h, 6.5); ctx.fill();
     ctx.fillStyle = INK;
-    ctx.font = '13px Bungee, "Arial Black", sans-serif';
+    ctx.font = '11.5px Bungee, "Arial Black", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('3', bx + 5, hy - 98.4);
+    ctx.fillText(txt, cx, cy + 4.2);
   }
   // rim — recoil offset is draw-only; physics still reads tg.ry
   const ry = hy + clamp(opts.rec || 0, -2, 4);
@@ -224,7 +257,7 @@ function drawHoopAt(hx, hy, opts){
 function drawHoops(){
   const flying = ball && !ball.held;
   drawHoopAt(hoop.x, hoop.ry, {
-    deep: hoop.tx - LX > L.deepD, golden: goldenHoop, flag: true,
+    deep: hoop.tx - LX > L.deepD, golden: goldenHoop, flag: true, pts: state !== 'title',
     ghost: flying && ball.tgt && ball.tgt !== hoop, rec: hoop.rec
   });
   if(hoop2) drawHoopAt(hoop2.x, hoop2.ry, {
@@ -303,12 +336,15 @@ function drawShooter(){
   const armG = ik(shX + 1, shY + 2, handG[0], handG[1], 17, 17, 1);
   const armS = ik(shX - 1 + fol*3, shY + 3, handS[0], handS[1], 18, 18, 1);
 
+  const gear = (KIT.acc || KIT.pat) && typeof kitBack === 'function' ? { shX, shY, hipX, hipY, hdX, hdY } : null;
+  if(gear) kitBack(gear, now);            // capes, wings and auras sit behind the body
   // far arm + far leg (shaded: they sit behind the body)
   inkLine([shX + 1, shY + 2, armG[0], armG[1], armG[2], armG[3]], 8.5, KIT.skinShade);
   inkLine([hipX - 3, hipY, legB[0], legB[1], legB[2], legB[3]], 11, KIT.skinShade);
   shoe(legB[2], legB[3], air, true);
   // torso
   inkLine([hipX, hipY - 2, shX, shY + 3], 25, KIT.jersey);
+  if(gear && KIT.pat) kitTorso(gear, now);
   ctx.strokeStyle = KIT.trim; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(hipX + 9, hipY - 6); ctx.lineTo(shX + 9.5, shY + 3); ctx.stroke();
   // near leg, then the shorts over both thighs
@@ -333,6 +369,7 @@ function drawShooter(){
   if(fol > 0.5 && slump < 0.02){                         // the gooseneck: fingers flicked over
     inkLine([armS[2], armS[3], armS[2] + 8, armS[3] + 5], 5, KIT.skin, 3.6);
   }
+  if(gear) kitFront(gear, now);
 }
 /* the rival you are chasing, watching from the sideline */
 function drawSideRival(){
@@ -351,7 +388,7 @@ function drawSideRival(){
   ctx.beginPath(); ctx.ellipse(0, 7, 22, 4.6, 0, 0, Math.PI*2); ctx.fill();
   ctx.translate(0, -hop);
   ctx.scale(-s, s);                                   // faces the shooter
-  KIT = Object.assign({}, KIT, r.look, { shoe:'#fff3df', sole:r.col });
+  KIT = Object.assign({}, KIT, r.look, { shoe:'#fff3df', sole:r.col, acc:null, pat:null });   // a rival never wears the player's gear
   try{
   const sl = (beaten || gone) ? 1 : 0;
   const stride = side.a < 1 && !beaten ? Math.sin(now*14)*5 : 0;
@@ -378,7 +415,16 @@ function drawSideRival(){
   } finally { KIT = keep; ctx.restore(); }   // never leave the shooter wearing a rival's face
   // who it is, and the number to pass
   ctx.globalAlpha = side.a*(gone ? 0.6 : 1);
-  label(r.short + ' ' + r.score, gx + walk, gy - 100*s - 22 - hop, 13, beaten || gone ? '#9a98ad' : r.col);
+  if(r.duel){
+    // the other player: their name, and their score as it climbs
+    label(r.short, gx + walk, gy - 100*s - 37 - hop, 12, r.col);
+    label(Duel.foeScore + ' PTS', gx + walk, gy - 100*s - 21 - hop, 13, CREAM);
+  } else if(beaten || gone) label(r.short + ' ' + r.score, gx + walk, gy - 100*s - 22 - hop, 13, '#9a98ad');
+  else {
+    // the rival wears the goal: their name, and how many more points it takes to beat them
+    label(r.short, gx + walk, gy - 100*s - 37 - hop, 12, r.col);
+    label(Math.max(0, r.score - score) + ' TO GO', gx + walk, gy - 100*s - 21 - hop, 13, CREAM);
+  }
   if(beaten || gone){
     ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.lineCap = 'round';
     const tw = ctx.measureText(r.short + ' ' + r.score).width/2 + 3, ty = gy - 100*s - 27 - hop;
@@ -475,6 +521,7 @@ function drawHead(x, y, cel, slump, held){
   } else {
     ctx.moveTo(x + 5.5, y + 7); ctx.lineTo(x + 10.5, y + 6.6); ctx.stroke();
   }
+  if(KIT.acc && typeof headAcc === 'function') headAcc(x, y, r, hs);     // shades, crowns, halos…
 }
 
 /* power meter (screen space) ------------------------------- */
@@ -495,10 +542,21 @@ function drawMeter(){
   ctx.font = '10px Bungee, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
   ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText('POWER', mx + mW/2, mTop - 11);
   ctx.fillStyle = '#fff3df'; ctx.fillText('POWER', mx + mW/2, mTop - 11);
+  // OLD GYM: the shot clock sits on top of the meter, where the eyes already are
+  if(house && house.shotClock && state === 'play' && ball && ball.held && clock > 0){
+    const left = Math.max(0, shotT), hot = left <= 1, cx = mx + mW/2, cy = mTop - 44;
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect(cx - 27, cy - 19, 54, 31, 9); ctx.fill();
+    ctx.fillStyle = hot ? '#ff5d5d' : '#fff3df'; ctx.beginPath(); ctx.roundRect(cx - 24, cy - 16, 48, 25, 6.5); ctx.fill();
+    ctx.fillStyle = INK; ctx.font = '17px Bungee, "Arial Black", sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(left.toFixed(1), cx, cy + 3);
+    ctx.font = '8px Bungee, "Arial Black", sans-serif';
+    ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.strokeText('SHOT CLOCK', cx, cy - 23);
+    ctx.fillStyle = hot ? '#ff5d5d' : '#fff3df'; ctx.fillText('SHOT CLOCK', cx, cy - 23);
+  }
   ctx.save();
   ctx.beginPath(); ctx.roundRect(mx, mTop, mW, mH, 8); ctx.clip();
   // charge fill (FLICKER strobes it)
-  const flickerOn = !activeMods.includes('FLICKER') || (performance.now() % 500) < 290;
+  const flickerOn = !modOn('FLICKER') || (performance.now() % 500) < 290;
   const fh = mH*chargeP;
   if((charging || chargeP > 0) && flickerOn){
     const g = ctx.createLinearGradient(0, mTop + mH, 0, mTop);
@@ -535,7 +593,7 @@ function drawMeter(){
     ctx.beginPath(); ctx.moveTo(mx + mW + 8, cy); ctx.lineTo(mx + mW + 15, cy - 4.6); ctx.lineTo(mx + mW + 15, cy + 4.6); ctx.fill();
     if(hoop2){
       // two hoops, two bands: label each with what it pays
-      const lbl = (tgtX(bd.tg) - LX > L.deepD) ? '3' : '2';
+      const lbl = '' + hoopPts(tgtX(bd.tg) - LX > L.deepD);
       ctx.font = '13px Bungee, "Arial Black", sans-serif'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
       ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(lbl, mx + mW + 20, cy + 5);
       ctx.fillStyle = bd.col; ctx.fillText(lbl, mx + mW + 20, cy + 5);
@@ -589,7 +647,7 @@ function label(text, x, y, size, col){
 
 function drawTrajectoryPreview(){
   if(!charging || !ball || !ball.held) return;
-  if(activeMods.includes('FLICKER')) return;               // no training wheels in the dark
+  if(modOn('FLICKER')) return;               // no training wheels in the dark
   if(attempts >= 4 && attemptsSinceBanner >= 2) return;    // reappears briefly after each new modifier
   const v = VMIN + chargeP*(VMAX-VMIN);
   let tg = hoop;
@@ -729,30 +787,7 @@ function draw(){
   drawTrajectoryPreview();
 
   // trail: tapered motion streak (3 stroked segments — reads as speed)
-  if(ball && !ball.held && ball.trail.length > 2){
-    const tier = fxTier();
-    const sk = SKINS[skin] || SKINS.default;
-    const trailC = tier >= 4 ? 'hsl(' + ((nowMs/8)%360) + ',90%,65%)'
-      : tier >= 3 ? '#9fd0ff'
-      : tier >= 2 ? '#ffd23f'
-      : tier >= 1 ? '#ff8c42'
-      : (sk.trail === 'PRISM' ? 'hsl(' + ((nowMs/8)%360) + ',90%,65%)' : skin === 'default' ? CREAM : sk.trail);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = trailC;
-    const n = ball.trail.length;
-    const seg = (from, to, wdt, alpha) => {
-      ctx.globalAlpha = alpha; ctx.lineWidth = wdt;
-      ctx.beginPath();
-      ctx.moveTo(ball.trail[from].x, ball.trail[from].y);
-      for(let i=from+1;i<=to;i++) ctx.lineTo(ball.trail[i].x, ball.trail[i].y);
-      ctx.stroke();
-    };
-    const a = Math.floor(n/3), b2 = Math.floor(2*n/3);
-    if(a > 0) seg(0, a, 4, 0.16);
-    if(b2 > a) seg(a, b2, 8, 0.24);
-    if(n-1 > b2) seg(b2, n-1, 13, 0.34);
-    ctx.globalAlpha = 1;
-  }
+  if(ball && !ball.held && ball.trail.length > 2) drawTrail(ball.trail, SKINS[skin] || SKINS.default, fxTier(), nowMs);
 
   if(!replaying){
     // ball shadow on the court: the depth cue that sells the arc

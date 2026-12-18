@@ -1,6 +1,7 @@
 /* ── game state ────────────────────────────────────────── */
 let state = 'title';            // title | play | pause | over
-let mode = 'classic';           // classic | daily
+let mode = 'classic';           // classic | daily | duel (online, see duel.js)
+let duelEndT = 0;               // duel: a beat for a made last shot to land before the result screen
 let score = 0, clock = START_CLOCK, streak = 0;
 let attempts = 0, makes = 0, swishes = 0, bbCount = 0, bestStreak = 0, banks = 0;
 let twinHints = 0;   // how many times this game has explained the two hoops (looks only)
@@ -112,6 +113,22 @@ const MOD_INFO = {
   // the one twist that is a gift: level-ups are not only bad news
   GOLD_RUSH:  { title:'GOLD RUSH',  sub:'every hoop is gold. Double points all level', good:true },
 };
+/* House rules: every court after the first plays by one rule of its own, a catch and a reward together.
+   Classic games only: the daily challenge has to be the same game for everyone, whatever courts they own.
+   Each rule keeps the band promise (a release inside the band is always a swish). */
+const COURT_RULES = {
+  street: { title:'NO EASY BUCKETS', sub:'a miss costs 1 second · a swish adds 1 extra', missSec:1, swishSec:1 },
+  beach:  { title:'SEA BREEZE',      sub:'windy from the first shot · 3-pointers pay 4', mod:'WIND', deepPts:4 },
+  gym:    { title:'SHOT CLOCK',      sub:'shoot within 3 seconds · every hoop is worth 1 more point', shotClock:3, extraPt:1 },
+  neon:   { title:'MOVING HOOP',     sub:'the hoop moves while you aim · gold hoops come more often', sway:0.3, goldEvery:3 },
+};
+let house = null;            // the rule this run is played by (null: none)
+let shotT = 0, swayT = 0;    // the gym's shot clock, the midnight hoop's travel
+function modOn(m){ return activeMods.includes(m) || !!(house && house.mod === m); }
+function deepPts(){ return (house && house.deepPts) || 3; }
+/* what a hoop is worth before any bonus: the number printed on its tag */
+function hoopPts(deep){ return (deep ? deepPts() : 2) + ((house && house.extraPt) || 0); }
+function courtRuleText(id){ const r = COURT_RULES[id]; return r ? r.title + ': ' + r.sub : 'no house rule. The friendly one'; }
 let bannerNote = '';  // a rival beaten on the same basket as a level-up rides on the level card
 let levelHold = 0;   // seconds the clock stays paused after a level-up, so the card can be read
 let quarter = 1, qModifiers = [], activeMods = [], wind = 0, goldenHoop = false, attemptsSinceBanner = 99;
@@ -170,7 +187,14 @@ function endTut(){
   tut = null; tutSeen = true;
   try{ localStorage.setItem('bbTut', '1'); }catch(e){}
   clock = START_CLOCK;
-  showBanner('GAME ON', 'the clock is running — every basket adds time', 'WARM-UP DONE');
+  // the first real card of a first game names the goal, not only the clock
+  const nx = mode === 'classic' && typeof nextRival === 'function' ? nextRival(best) : null;
+  if(nx){
+    vsShownFor = nx.id;
+    setFace($('qFace'), nx);
+    showBanner('BEAT ' + nx.name, 'score ' + nx.score + ' before the clock runs out', 'WARM-UP DONE · GAME ON', true, 'every basket adds time');
+    levelHold = Math.max(levelHold, 2);   // the clock waits while the card is read (classic only)
+  } else showBanner('GAME ON', 'the clock is running — every basket adds time', 'WARM-UP DONE');
   AudioFX.brassHit(0, [146.83, 220, 293.66], 0.35, 0.2, { sub:73.42, subVol:0.1 });
   AudioFX.swell(0.16);
   clockCell.classList.remove('gain'); void clockCell.offsetWidth; clockCell.classList.add('gain');
@@ -319,6 +343,7 @@ let ball = null;
 const deadBalls = [], particles = [], popups = [];
 
 function newBall(){
+  shotT = (house && house.shotClock) || 0;
   ball = { x:LX, y:LY+20, vx:0, vy:0, held:true, scored:false, touched:false, board:false,
            rot:0, air:0, trail:[], alpha:1, bounces:0, deadT:0, emitAcc:0, tgt:null, wax:0,
            snapped:false, nearMiss:false, squashT:0 };
@@ -354,8 +379,9 @@ function moveHoop(){
     // said twice a game, then the numbered hoops speak for themselves (looks only)
     if(++twinHints <= 2) popup('2 OR 3? YOUR PICK', W/2, H*0.28, '#ffe9d6', 22);
   }
-  wind = activeMods.includes('WIND') ? (u6 < 0.5 ? -1 : 1)*(45 + ((u6*7) % 1)*70) : 0;
-  goldenHoop = !hoop2 && (rush || (streak > 0 && streak % 4 === 0));   // heat check: every 4th straight make
+  wind = modOn('WIND') ? (u6 < 0.5 ? -1 : 1)*(45 + ((u6*7) % 1)*70) : 0;
+  hoop.baseY = hoop.try;
+  goldenHoop = !hoop2 && (rush || (streak > 0 && streak % ((house && house.goldEvery) || 4) === 0));   // heat check: every 4th straight make
   if(goldenHoop && !rush){
     // one centred line; the hoop itself wears a DOUBLE POINTS tag for as long as it is up
     popup('GOLD HOOP!', W/2, H*0.28, '#ffd23f', 28, true);
@@ -417,20 +443,20 @@ function perfectP(tg){ return clamp((requiredV(tg)-VMIN)/(VMAX-VMIN), 0.02, 0.98
 function bandTol(){
   let t = Math.max(0.028, 0.048 - score*0.00006);
   if(tut) t *= 1.7;
-  if(activeMods.includes('SNIPER')) t *= 0.65;
+  if(modOn('SNIPER')) t *= 0.65;
   // never thinner than the meter travels in one screen refresh (60 a second), or some sweeps could not be hit at all
   return Math.max(t, 0.625/60/chargeDur());
 }
 function chargeDur(){
   let d = Math.max(0.56, 0.9 - score*0.0008);
-  if(activeMods.includes('HURRY_UP')) d *= 0.78;
+  if(modOn('HURRY_UP')) d *= 0.78;
   d *= Math.pow(0.98, Math.max(0, quarter-4));   // crunch time never plateaus
   return Math.max(0.4, d);
 }
 /* Seconds a basket puts back on the clock. Each level gives one less (4, 3, 2, then 1 for a swish), so the
    clock is what ends a run; a perfect release always earns one more, and a gold hoop two more. */
 function timeBonus(swish, golden, perfect){
-  return Math.max(1, (swish?4:3) - Math.min(3, quarter-1)) + (perfect?1:0) + (golden?2:0);
+  return Math.max(1, (swish?4:3) - Math.min(3, quarter-1)) + (perfect?1:0) + (golden?2:0) + (swish && house && house.swishSec ? house.swishSec : 0);
 }
 /* a buzzer beater's overtime: generous the first time, less each time after, so a run cannot go on forever */
 function overtimeBonus(n){ return [12, 9, 6][n-1] || 4; }
@@ -558,7 +584,9 @@ function shake(mag){ if(calmMotion()) return; shakeMag = Math.max(shakeMag, mag)
 
 /* ── core flow ─────────────────────────────────────────── */
 function startGame(m){
+  if(m !== 'duel' && Duel.phase !== 'off') Duel.close();      // a title button reached by keyboard underneath the lobby
   clearTimeout(unlockTimer); $('unlockOverlay').classList.add('hidden');
+  closeLocker();                    // a title button reached by keyboard underneath the locker
   $('giftOverlay').classList.add('hidden');
   $('howOverlay').classList.add('hidden'); $('rivalsOverlay').classList.add('hidden');
   tallyRun++;                       // stop the last result screen's count-up and its ticks
@@ -567,15 +595,20 @@ function startGame(m){
   if(lm !== LMODE) applyLayout(lm);
   syncBestDaily();
   runDailyKey = dailyKey();
-  rng = mulberry32(mode === 'daily' ? hashSeed('bb-' + runDailyKey) : (Math.random()*2**31)|0);
+  rng = mulberry32(mode === 'daily' ? hashSeed('bb-' + runDailyKey) : mode === 'duel' ? Duel.seed : (Math.random()*2**31)|0);
   qModifiers = shuffleMods();
+  // the court's house rule (never in the daily, never over the warm-up); its own twist is not also dealt as a level twist
+  house = (mode === 'classic' && !(firstVisit && !tutSeen) && COURT_RULES[court]) || null;
+  if(house && house.mod) qModifiers = qModifiers.filter(m => m !== house.mod);
+  swayT = 0;
   quarter = 1; activeMods = []; wind = 0; hoop2 = null; goldenHoop = false;
+  if(modOn('WIND')) wind = (rng() < 0.5 ? -1 : 1)*(45 + rng()*70);
   fadingHoops.length = 0;
   attemptsSinceBanner = 99; banks = 0; vCacheMap = {};
   threes = 0; goldens = 0; swishStreak = 0; pbCrossed = false; rattleT = 0;
   bestEl.textContent = mode === 'daily' ? bestDaily : best;
   $('bestLabel').textContent = mode === 'daily' ? 'TODAY' : 'BEST';
-  score = 0; clock = START_CLOCK; streak = 0; levelHold = 0; bannerNote = ''; missionCoinsRun = 0;
+  score = 0; clock = mode === 'duel' ? DUEL_SECS : START_CLOCK; streak = 0; levelHold = 0; bannerNote = ''; missionCoinsRun = 0; duelEndT = 0;
   runStartBest = mode === 'daily' ? bestDaily : best;
   resetJuice();
   stage.classList.remove('trayOpen');
@@ -584,7 +617,7 @@ function startGame(m){
   timeScale = 1; slowmoTarget = 1; freezeT = 0;
   charging = false; chargeT = 0; chargeP = 0; chargeSrc = null;
   deadBalls.length = 0; particles.length = 0; popups.length = 0;
-  hoop.x = hoop.tx = L.firstHoop[0]; hoop.ry = hoop.try = L.firstHoop[1];
+  hoop.x = hoop.tx = L.firstHoop[0]; hoop.ry = hoop.try = hoop.baseY = L.firstHoop[1];
   newBall();
   state = 'play';
   tut = (firstVisit && !tutSeen && mode === 'classic') ? { makes:0, tries:0, note:'', noteT:0, off:0 } : null;
@@ -641,7 +674,9 @@ function endGame(){
   state = 'over';
   overAt = performance.now();
   Portal.gameplayStop();
-  Portal.maybeMidgame();
+  if(mode !== 'duel') Portal.maybeMidgame();   // never an advert between a duel and its rematch
+  duelEndT = 0;
+  if(mode === 'duel') popups.length = 0;       // a duel stops mid-play: nothing from the last basket is left lying over the verdict
   window.dispatchEvent(new Event('resize'));   // settle any mid-run orientation change now
   charging = false;
   AudioFX.chargeStop();
@@ -670,6 +705,8 @@ function endGame(){
       bestDaily = score;
       try{ localStorage.setItem('bbDaily-' + runDailyKey, String(bestDaily)); }catch(e){}
     }
+  } else if(mode === 'duel'){
+    isRecord = false;       // a duel is about the other player, not the record book
   } else {
     isRecord = score > best;
     if(isRecord){
@@ -691,17 +728,19 @@ function endGame(){
   stage.classList.remove('trayOpen');
   const payout = settleRun(prevBest);
   const gap = chasing - score;
-  $('soClose').textContent =
-      (!isRecord && gap === 0 && chasing > 0) ? 'TIED YOUR BEST'
+  $('soClose').textContent = mode === 'duel' ? ''
+    : (!isRecord && gap === 0 && chasing > 0) ? 'TIED YOUR BEST'
     : (!isRecord && gap > 0 && gap <= 15) ? 'SO CLOSE — ' + gap + ' OFF YOUR BEST'
     : '';
   // a run that dies in the 1st quarter gets one line of coaching: why it ended, how to go further
   const toQ2 = MAKES_PER_Q - makes;
-  $('overTip').innerHTML = (toQ2 <= 0 || (mode === 'classic' && makes > 0)) ? ''
+  $('overTip').innerHTML = (toQ2 <= 0 || mode === 'duel' || (mode === 'classic' && makes > 0)) ? ''
     : makes === 0 ? 'LET GO IN THE <b>TEAL BAND</b> AND IT ALWAYS GOES IN · EVERY BASKET <b>ADDS TIME</b>'
     : 'EVERY BASKET <b>ADDS TIME</b> · ' + toQ2 + ' MORE ' + (toQ2 === 1 ? 'BASKET' : 'BASKETS') + ' TO REACH <b>LEVEL 2</b>';
   const [g, name] = gradeFor(score);
-  $('gradeLine').textContent = name;
+  $('gradeLine').textContent = name; $('gradeLine').className = '';
+  $('againBtn').textContent = 'RUN IT BACK'; $('againBtn').style.visibility = '';
+  $('overOverlay').classList.toggle('duel', mode === 'duel');
   $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY · ' + dailyLabel() : "TIME'S UP · FINAL SCORE";
   $('finalScoreEl').textContent = '0';
   $('newRecord').style.display = isRecord && score>0 ? 'block' : 'none';
@@ -725,6 +764,7 @@ function endGame(){
     $('overOverlay').classList.remove('hidden');
     tallyScore($('finalScoreEl'), score);
   }
+  if(mode === 'duel') Duel.finish();   // report the score; the result screen fills in when the winner is known
 }
 
 function shoot(){
@@ -785,13 +825,15 @@ function resolveShot(made, swish, bank, tg, b){
     const wasGolden = goldenHoop;
     const perfect = !!(b && b.perfect);
     if(perfect) perfects++;
-    let pts = ((deep?3:2) + (swish?1:0) + (bank?1:0) + (perfect?1:0)) * mult;
+    let pts = (hoopPts(deep) + (swish?1:0) + (bank?1:0) + (perfect?1:0)) * mult;
     const rushGold = wasGolden && activeMods.includes('GOLD_RUSH');   // a gold-rush hoop doubles points only: no extra seconds, one coin
-    let tBonus = timeBonus(swish, wasGolden && !rushGold, perfect);
+    const duel = mode === 'duel';     // a duel is a fixed 60 seconds: baskets add points, never time
+    let tBonus = duel ? 0 : timeBonus(swish, wasGolden && !rushGold, perfect);
     let wasBB = false;
     if(bbAttempt){
       wasBB = true; bbCount++;
-      pts *= 3; tBonus = overtimeBonus(bbCount);
+      pts *= 3; tBonus = duel ? 0 : overtimeBonus(bbCount);
+      if(duel) duelEndT = 1.5;
       // the hero frame: world frozen 0.45s, camera punches in on the hoop,
       // sound stays underwater until the freeze breaks — then the explosion
       freezeT = 0.45;
@@ -802,7 +844,7 @@ function resolveShot(made, swish, bank, tg, b){
       Portal.happy();   // the portal's celebration hook, reserved for the signature moment
       for(let i = popups.length - 1; i >= 0; i--) if(popups[i].text === 'LAST SHOT…') popups.splice(i, 1);   // its job is done
       popup('BUZZER BEATER!', W/2, H*0.37, '#ff2e63', 52);
-      popup('TRIPLE POINTS · +' + tBonus + ' SECONDS', W/2, H*0.37+46, '#2de2e6', LMODE === 'port' ? 18 : 24);
+      popup(duel ? 'TRIPLE POINTS' : 'TRIPLE POINTS · +' + tBonus + ' SECONDS', W/2, H*0.37+46, '#2de2e6', LMODE === 'port' ? 18 : 24);
       spawnParts(60, hx, hy, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ff8c42'],
         shape:'rect', spMin:80, spMax:340, vy:-160, g:760, lifeMin:0.9, lifeMax:1.7, szMin:3, szMax:7 });
       shake(16);
@@ -817,7 +859,7 @@ function resolveShot(made, swish, bank, tg, b){
     if(deep) threes++;
     score += pts;
     const clockWas = clock;
-    if(!tut){
+    if(!tut && !duel){
       clock = Math.min(MAX_CLOCK, clock + tBonus);
       // tie the "+Ns" pop to the clock itself: restart the flash on the time bar
       clockCell.classList.remove('gain'); void clockCell.offsetWidth; clockCell.classList.add('gain');
@@ -826,7 +868,7 @@ function resolveShot(made, swish, bank, tg, b){
     // crossing your own record mid-run is a moment — mark it once
     const chasing = mode === 'daily' ? bestDaily : best;
     const rv = rivalCrossed(score - pts, score);
-    if(!pbCrossed && chasing > 0 && score > chasing){
+    if(!pbCrossed && !duel && chasing > 0 && score > chasing){
       pbCrossed = true;
       if(levelUp) bannerNote = 'NEW BEST';
       else if(!rv) popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);   // a beaten rival says it louder
@@ -852,7 +894,7 @@ function resolveShot(made, swish, bank, tg, b){
     const tags = [];
     if(perfect) tags.push('PERFECT'); else if(swish) tags.push('SWISH');
     if(bank) tags.push('BANK SHOT');
-    if(deep) tags.push('3-POINTER');
+    if(deep) tags.push(hoopPts(true) + '-POINTER');
     if(wasGolden) tags.push('GOLD ×2');
     if(mult > 1) tags.push('×' + mult + (LMODE === 'port' ? '' : ' STREAK'));
     if(tags.length && !wasBB) popup(tags.join(' · '), hx, hy-88, perfect ? '#ffd23f' : swish ? '#2de2e6' : '#ffe9d6', LMODE === 'port' ? 17 : 20);
@@ -941,6 +983,12 @@ function resolveShot(made, swish, bank, tg, b){
     else if(lostStreak >= 3) AudioFX.crowdVox('groan');                // a streak died
     Music.setIntensity(0);   // back to the heads-down groove
     if(tut) tutShot(false);
+    // THE CAGE: a miss takes time off the clock (never the last second, so a miss alone cannot end the game)
+    if(house && house.missSec && !bbAttempt && clock > 1){
+      const was = clock;
+      clock = Math.max(1, clock - house.missSec);
+      timeGainFx(-Math.round(was - clock));
+    }
     const ending = bbAttempt || clock <= 0;
     bbAttempt = false; slowmoTarget = 1;
     newBall();
@@ -958,7 +1006,7 @@ function startQuarter(){
   if(quarter <= 4){
     activeMods = [qModifiers[quarter-2]];
   } else {
-    const p = MOD_POOL.slice();
+    const p = MOD_POOL.filter(m => !(house && house.mod === m));
     const a = p.splice((rng()*p.length)|0, 1)[0];
     const b = p.splice((rng()*p.length)|0, 1)[0];
     activeMods = [a, b];
@@ -972,9 +1020,9 @@ function startQuarter(){
     : (MOD_INFO[activeMods[0]].good ? 'bonus level: ' : 'new: ') + names[0] + ' — ' + MOD_INFO[activeMods[0]].sub;
   // the clock rule changes on levels 2 to 4, and the card says so
   showBanner('LEVEL ' + quarter, sub, (bannerNote ? bannerNote + ' · ' : '') + 'LEVEL ' + (quarter - 1) + ' CLEARED · +3 COINS', false,
-    quarter <= 4 ? 'a swish now adds +' + (5 - quarter) + ' sec · a perfect adds 1 more' : '');
+    quarter <= 4 && mode !== 'duel' ? 'a swish now adds +' + (5 - quarter + ((house && house.swishSec) || 0)) + ' sec · a perfect adds 1 more' : '');
   bannerNote = '';
-  levelHold = 2;        // the clock waits while the card is up (ticks in game time, so daily runs stay identical)
+  if(mode !== 'duel') levelHold = 2;        // the clock waits while the card is up (ticks in game time, so daily runs stay identical)
   // clearing a quarter pays: three coins and a burst of confetti
   earn(3, LX, LY - 70);
   spawnParts(40, W/2, H*0.3, { colors:['#ffc93c','#ff5d5d','#2de2e6','#fff3df'],
@@ -1057,7 +1105,7 @@ function stepBallPhysics(b, dt, isLive){
   const tg = b.tgt || hoop;
   const hx = tg.x, hy = tg.ry;
   const bx = hx + RIM_R + 7;            // backboard front face
-  const doubleRim = activeMods.includes('DOUBLE_RIM');
+  const doubleRim = modOn('DOUBLE_RIM');
   const lip = (doubleRim ? 4.6 : 3.5) - (isLive && streak >= 3 ? 0.8 : 0)
             + (isLive && b.nearMiss ? 1.3 : 0);  // near-band misses catch iron, not air
   const rest = doubleRim ? 1.78 : 1.55, damp = doubleRim ? 0.97 : 0.92;
@@ -1213,6 +1261,18 @@ function tickGame(dt){
     }
   }
 
+  // MIDNIGHT: the hoop glides up and down while the ball is in hand, and holds still once the ball is in the air
+  if(house && house.sway && state === 'play' && ball && ball.held && !hoop2){
+    swayT += gdt;
+    const lo = L.hoopY[0], hi = L.hoopY[1], amp = Math.min(house.sway*(hi - lo), 48);
+    const mid = clamp(hoop.baseY === undefined ? hoop.try : hoop.baseY, lo + amp, hi - amp);
+    let top = mid - amp, bot = mid + amp;
+    // a steep shot switches to a different arc (see shotAngle), and the band would jump as the hoop crossed that height:
+    // keep the whole trip on one side of it
+    const flip = LY + 4 - 1.2*Math.max(60, hoop.tx - LX);
+    if(flip > top && flip < bot){ if(flip - top > bot - flip) bot = flip - 3; else top = flip + 3; }
+    hoop.try = (top + bot)/2 + (bot - top)/2*Math.sin(swayT*2.1);
+  }
   // hoop tween
   hoop.x  += (hoop.tx - hoop.x)*Math.min(1, gdt*9);
   hoop.ry += (hoop.try - hoop.ry)*Math.min(1, gdt*9);
@@ -1226,12 +1286,24 @@ function tickGame(dt){
     if(tut && tut.noteT > 0) tut.noteT -= dt;
     if(clock > 0 && !tut){
       const before = clock;
-      if(levelHold > 0) levelHold -= gdt;
+      if(mode === 'duel') clock = Duel.clockLeft();          // both players' clocks follow the same real seconds
+      else if(levelHold > 0) levelHold -= gdt;
       else clock = Math.max(0, clock - gdt);
       if(clock <= 5.2 && clock > 0 && Math.ceil(clock) !== Math.ceil(before)) AudioFX.tick();
       if(before > 0 && clock === 0) onBuzzer();
     }
+    if(duelEndT > 0){ duelEndT -= dt; if(duelEndT <= 0){ endGame(); return; } }
     stage.classList.toggle('urgent', clock > 0 && clock <= 5);
+    // OLD GYM: the shot clock runs while the ball is in hand; when it runs out the ball goes up at whatever power is on the meter
+    if(house && house.shotClock && ball && ball.held && clock > 0 && levelHold <= 0 && !bbAttempt){
+      shotT -= gdt;
+      if(shotT <= 0){
+        popup('SHOT CLOCK!', W/2, H*0.3, '#ff5d5d', 26);
+        if(AudioFX.ctx && !AudioFX.muted) AudioFX.beep(196, 0.22, 'square', 0.05);
+        if(!charging) chargeP = 0;   // nobody was aiming: the ball is simply thrown away
+        shoot();
+      }
+    }
 
     if(charging && ball.held){
       // warm-up: the meter climbs gently and all but stops inside the band

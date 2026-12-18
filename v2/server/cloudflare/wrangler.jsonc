@@ -1,0 +1,9 @@
+{
+  // the name becomes part of the address: buzzer-beater-duel.<your-account-name>.workers.dev
+  "name": "buzzer-beater-duel",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "durable_objects": { "bindings": [ { "name": "LOBBY", "class_name": "DuelLobby" } ] },
+  // the free plan only allows this kind of object ("sqlite"); the lobby itself stores nothing
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": ["DuelLobby"] } ]
+}

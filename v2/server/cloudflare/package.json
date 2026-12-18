@@ -1,0 +1,7 @@
+{
+  "name": "buzzer-beater-duel",
+  "private": true,
+  "description": "The online duel's match server, for Cloudflare's free plan",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4" }
+}

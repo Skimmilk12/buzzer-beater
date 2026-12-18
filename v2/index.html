@@ -42,7 +42,7 @@
       <div class="qRow"><label id="clockLabel">LEVEL 1</label><div id="qPips"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
       <div id="modRow"></div>
     </div>
-    <div class="cell bestCell" id="goalCell"><i id="goalFace"></i><div class="goalTxt"><label id="bestLabel">YOUR BEST</label><span class="val"><b id="goalNow">0</b><em> / </em><span id="bestEl">0</span></span></div><i id="goalBar"><b id="goalFill"></b></i></div>
+    <div class="cell bestCell" id="goalCell"><i id="goalFace"></i><div class="goalTxt"><label><span id="bestLabel">YOUR BEST</span><span id="bestSep"> · </span><span id="bestEl">0</span></label><span class="val"><b id="goalNow">0</b><em id="goalMid"> TO GO</em></span></div><i id="goalBar"><b id="goalFill"></b></i></div>
   </div>
 
   <div id="qBanner"><i id="qFace"></i><div id="qTop"></div><div id="qTitle"></div><div id="qSub"></div><div id="qNote"></div></div>
@@ -72,12 +72,16 @@
   <div id="wallet"><i class="coin"></i><span id="coinEl">0</span></div>
   <div class="overlay" id="titleOverlay">
     <div class="logo"><span class="l1">BUZZER</span><span class="l2">BEATER</span></div>
-    <button class="modeBtn playBig" id="classicBtn">PLAY</button>
+    <div class="playRow">
+      <button class="modeBtn playBig" id="classicBtn">PLAY</button>
+      <button class="chipBtn duelChip" id="duelBtn">ONLINE<small>live 1 v 1</small></button>
+    </div>
     <div id="rivalCard">
       <i id="rvDot"></i>
       <div class="rvWho"><small id="rvTag"></small><b id="rvName"></b><em id="rvSay"></em><div id="rvPips"></div></div>
       <div class="rvGoal"><b id="rvScore"></b><small id="rvPrize"></small></div>
     </div>
+    <button id="courtLine"></button>
     <div class="subRow">
       <button class="chipBtn dailyChip" id="dailyBtn">DAILY CHALLENGE<small id="dailySub"></small></button>
       <button class="chipBtn" id="lockerBtn">LOCKER<small id="lockerSub"></small></button>
@@ -86,7 +90,7 @@
       <div id="missionHead"><b id="missionTitle"></b><span id="missionCount"></span></div>
       <div id="missionList"></div>
     </div>
-    <div class="howto"><span class="k">HOLD</span> to charge &nbsp;<span class="k">LET GO</span> to shoot<br><span class="nw">let go in the <b>teal band</b></span> <span class="nw">and it always goes in</span><span class="dot"> &nbsp;·&nbsp; </span><br class="pbr">every basket <b>adds time</b></div>
+    <div class="howto"><span class="k">HOLD</span> to charge &nbsp;<span class="k">LET GO</span> to shoot<br><span class="nw">let go in the <b>teal band</b></span> <span class="nw">and it always goes in</span><span class="dot"> &nbsp;·&nbsp; </span><br class="pbr">every basket <b>adds time</b><br><span class="nw">outscore the <b>rival</b> before the clock runs out</span></div>
     <button class="linkBtn" id="howBtn">HOW TO PLAY</button>
     <div class="cta" id="firstCta" style="display:none">TAP ANYWHERE TO PLAY</div>
   </div>
@@ -107,22 +111,34 @@
       <i id="ulSw"></i>
       <div id="ulName"></div>
       <div id="ulWhy"></div>
+      <div id="ulRule"></div>
       <button id="ulBtn">PLAY ON IT</button>
     </div>
   </div>
   <div class="overlay hidden" id="lockerOverlay" role="dialog" aria-label="locker">
-    <div class="pauseTxt">LOCKER</div>
+    <div class="lkHead">
+      <div class="pauseTxt">LOCKER</div>
+      <div id="lkColl"><span id="lkCollTxt"></span><i><u id="lkCollBar"></u></i></div>
+    </div>
     <div id="lockerTabs">
       <button class="tabBtn" id="tab_looks">PLAYER</button>
       <button class="tabBtn" id="tab_balls">BALLS<small> </small></button>
       <button class="tabBtn" id="tab_kits">OUTFITS<small> </small></button>
       <button class="tabBtn" id="tab_courts">COURTS<small> </small></button>
     </div>
-    <div id="lockerGrid"></div>
-    <div id="lockerDetail">
-      <i id="ldSwatch"></i>
-      <div class="ldText"><b id="ldName"></b><span id="ldDesc"></span></div>
-      <button id="ldEquipBtn">EQUIP</button>
+    <div id="lkBody">
+      <div id="lkShow" data-r="common">
+        <canvas id="lkStage"></canvas>
+        <div id="lkInfo">
+          <em id="lkRar"></em>
+          <b id="ldName"></b>
+          <span id="ldDesc"></span>
+          <span id="lkReq"></span>
+          <div id="lkProg"><i><u id="lkProgBar"></u></i><small id="lkProgTxt"></small></div>
+          <button id="ldEquipBtn">EQUIP</button>
+        </div>
+      </div>
+      <div id="lockerGrid"></div>
     </div>
     <button id="lockerBackBtn">BACK</button>
     <div class="credit">rooftop edition · built for Robert · vibe-coded with Claude</div>
@@ -136,6 +152,8 @@
       <span id="newRecord" style="display:none">★ NEW BEST SCORE ★</span>
       <span id="soClose"></span>
     </div>
+    <div id="duelLine"></div>
+    <div id="duelNote"></div>
     <div id="overTip"></div>
     <div id="ladderBox">
       <div id="ladderMsg"></div>
@@ -161,8 +179,46 @@
   <div class="overlay hidden" id="pauseOverlay">
     <div class="pauseTxt">TIMEOUT</div>
     <div class="pauseWhy" id="pauseWhy"></div>
+    <div id="pauseInfo"></div>
     <div class="cta">TAP TO KEEP PLAYING</div>
     <button class="chipBtn" id="howBtn2">HOW TO PLAY</button>
+    <button class="chipBtn" id="duelQuitBtn" style="display:none">LEAVE THE MATCH</button>
+  </div>
+  <div class="overlay hidden" id="duelOverlay" role="dialog" aria-label="online duel">
+    <div class="howCard duelCard" id="duelCard" data-p="menu">
+      <div class="howHead">ONLINE DUEL</div>
+      <div class="duelLead">You and one other player, live, on the same hoops. 60 seconds. Most points wins.</div>
+      <div class="duelPanel" data-p="menu">
+        <div class="duelMe"><i id="duelFace"></i><div class="duelWho"><small>you play as</small><b id="duelName"></b></div><button class="chipBtn" id="duelReroll">NEW NAME</button></div>
+        <button class="modeBtn" id="duelFindBtn">QUICK MATCH</button>
+        <div class="duelFriend">
+          <button class="chipBtn" id="duelHostBtn">INVITE A FRIEND<small>get a code to share</small></button>
+          <span class="duelOr">or</span>
+          <div class="duelJoin"><input id="duelCode" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="your friend's 4-letter code"><button class="chipBtn" id="duelJoinBtn">JOIN</button></div>
+        </div>
+        <div id="duelErr"></div>
+        <div id="duelOnline"></div>
+        <div id="duelRecord"></div>
+      </div>
+      <div class="duelPanel" data-p="wait">
+        <div class="duelBig" id="duelWaitTitle">LOOKING FOR A PLAYER…</div>
+        <div id="duelRoomCode"></div>
+        <div class="duelSub" id="duelWaitSub"></div>
+        <div class="duelSub" id="duelWaitMore"></div>
+        <button class="chipBtn" id="duelCpuBtn" style="display:none">PLAY THE COMPUTER</button>
+      </div>
+      <div class="duelPanel" data-p="vs">
+        <div class="duelVs"><div class="dv"><i id="dvMe"></i><b id="dvMeName"></b></div><span>VS</span><div class="dv"><i id="dvFoe"></i><b id="dvFoeName"></b></div></div>
+        <div id="duelCount">3</div>
+        <div class="duelSub" id="duelVsNote"></div>
+      </div>
+      <div class="duelPanel" data-p="fail">
+        <div class="duelBig">CAN'T REACH THE MATCH SERVER</div>
+        <div class="duelSub">Check your connection and try again, or play a practice duel against the computer.</div>
+        <div class="duelFriend"><button class="chipBtn" id="duelRetryBtn">TRY AGAIN</button><button class="chipBtn" id="duelCpuBtn2">PLAY THE COMPUTER</button></div>
+      </div>
+      <button id="duelBack">BACK</button>
+    </div>
   </div>
   <div class="overlay hidden" id="rivalsOverlay" role="dialog" aria-label="the rivals">
     <div class="howCard rvCard">
@@ -175,11 +231,11 @@
   <div class="overlay hidden" id="howOverlay" role="dialog" aria-label="how to play">
     <div class="howCard">
       <div class="howHead">HOW TO PLAY</div>
+      <div class="howRow"><i class="hi hiRival" id="howFace"></i><p><b>THE GOAL</b>Outscore the rival standing on the court before your clock runs out. Beat one and the next, tougher one steps up. Rivals pay coins and new courts, and each new court plays by a house rule of its own.</p></div>
       <div class="howRow"><i class="hi hiMeter"><b></b></i><p><b>SHOOT</b>Hold to fill the power meter. Let go inside the <u>teal band</u> and the shot always goes in. The white middle is a PERFECT.</p></div>
       <div class="howRow"><i class="hi hiTime"><b></b></i><p><b>TIME</b>The clock is always counting down. Every basket adds seconds, fewer on each new level. When it hits zero the game is over.</p></div>
-      <div class="howRow"><i class="hi hiStreak">×3</i><p><b>STREAK</b>Baskets in a row multiply your points: 2 in a row ×2, 3 ×3, 5 ×4, 7 ×5. One miss resets it.</p></div>
+      <div class="howRow"><i class="hi hiStreak">×3</i><p><b>STREAK</b>Baskets in a row multiply your points: 2 in a row ×2, 3 ×3, 5 ×4, 7 ×5. One miss resets it. The ball catches fire to show the streak is on.</p></div>
       <div class="howRow"><i class="hi hiPips"><b></b><b></b><b></b><s></s><s></s><s></s></i><p><b>LEVELS</b>Every 6 baskets is a new level. Each level changes one thing, like wind or a faster meter. A GOLD RUSH level doubles every basket.</p></div>
-      <div class="howRow"><i class="hi hiRival" id="howFace"></i><p><b>RIVALS</b>Beat a rival's score to win coins and new courts to play on.</p></div>
       <div class="howPts"><span>BASKET <b>2</b></span><span>BEHIND THE LINE <b>3</b></span><span>SWISH <b>+1</b></span><span>BANK SHOT <b>+1</b></span><span>PERFECT <b>+1 AND +1 SEC</b></span><span>GOLD HOOP <b>×2</b></span><span>BUZZER BEATER <b>×3</b></span></div>
       <button id="howClose">GOT IT</button>
     </div>
@@ -193,6 +249,8 @@
 <script src="js/meta.js"></script>
 <script src="js/juice.js"></script>
 <script src="js/render.js"></script>
+<script src="js/locker.js"></script>
+<script src="js/duel.js"></script>
 <script src="js/core-c.js"></script>
 </body>
 </html>

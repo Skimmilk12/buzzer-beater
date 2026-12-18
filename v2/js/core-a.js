@@ -37,7 +37,7 @@ let VMIN = L.VMIN, VMAX = L.VMAX;
 
 const stage  = document.getElementById('stage');
 const cv     = document.getElementById('cv');
-const ctx    = cv.getContext('2d');
+let ctx      = cv.getContext('2d');      // the locker borrows the pens by pointing this at its own canvas for a moment
 
 if(!CanvasRenderingContext2D.prototype.roundRect){
   CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){

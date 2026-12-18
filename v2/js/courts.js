@@ -99,7 +99,7 @@ function floorMural(b, o){
   b.globalAlpha = 0.9; b.fillStyle = o.line;
   b.font = (port ? '13px' : '15px') + ' Bungee, "Arial Black", sans-serif';
   b.textAlign = 'left';
-  b.fillText('3 PTS', tpx + 12, FLOOR + fh*0.5 + 5);
+  b.fillText(o.deepWord || '3 PTS', tpx + 12, FLOOR + fh*0.5 + 5);
   b.globalAlpha = 1;
   const sh = b.createLinearGradient(0, FLOOR, 0, H);
   sh.addColorStop(0, 'rgba(255,255,255,' + (o.shine === undefined ? 0.16 : o.shine) + ')');
@@ -329,7 +329,7 @@ const BEACH = {
     }
     b.stroke();
     floorMural(b, { base:['#eec07e','#c98f55'], key:'#18b6c9', mid:'#fff3df', deep:'#ff6f61', line:'#fff3df',
-      text:'#1d1233', seams:'rgba(110,62,28,0.34)', seed:13, night, word:'BOARDWALK' });
+      text:'#1d1233', seams:'rgba(110,62,28,0.34)', seed:13, night, word:'BOARDWALK', deepWord:'DEEP' });
     if(night) nightOver(b, 0.3);
   }
 };
