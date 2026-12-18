@@ -402,7 +402,8 @@ function bandTol(){
   let t = Math.max(0.028, 0.048 - score*0.00006);
   if(tut) t *= 1.7;
   if(activeMods.includes('SNIPER')) t *= 0.65;
-  return t;
+  // never thinner than the meter travels in one screen refresh (60 a second), or some sweeps could not be hit at all
+  return Math.max(t, 0.625/60/chargeDur());
 }
 function chargeDur(){
   let d = Math.max(0.56, 0.9 - score*0.0008);
