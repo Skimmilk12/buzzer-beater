@@ -3,6 +3,7 @@ let state = 'title';            // title | play | pause | over
 let mode = 'classic';           // classic | daily
 let score = 0, clock = START_CLOCK, streak = 0;
 let attempts = 0, makes = 0, swishes = 0, bbCount = 0, bestStreak = 0, banks = 0;
+let twinHints = 0;   // how many times this game has explained the two hoops (looks only)
 let threes = 0, goldens = 0, swishStreak = 0, pbCrossed = false, rattleT = 0;
 let flashT = 0, flashDur = 0.12, flashPeak = 0.4, skyTintA = 0, emberAcc = 0;
 let skyTintGrad = null;
@@ -90,13 +91,15 @@ const Portal = {
 
 /* quarters & modifiers — every modifier preserves the band promise:
    a release inside the band is ALWAYS a swish */
-const MOD_POOL = ['WIND','DOUBLE_RIM','HURRY_UP','SNIPER','FLICKER'];
+const MOD_POOL = ['WIND','DOUBLE_RIM','HURRY_UP','SNIPER','FLICKER','GOLD_RUSH'];
 const MOD_INFO = {
   WIND:       { title:'WIND',       sub:'the wind pushes the ball. The teal band moves to match, so keep trusting it' },
   DOUBLE_RIM: { title:'STIFF RIM',  sub:'shots that hit the rim no longer bounce in' },
   HURRY_UP:   { title:'FAST METER', sub:'the power meter moves faster' },
   SNIPER:     { title:'SMALL BAND', sub:'the teal band is smaller' },
   FLICKER:    { title:'FLICKER',    sub:'the meter blinks. Keep your eyes on it' },
+  // the one twist that is a gift: level-ups are not only bad news
+  GOLD_RUSH:  { title:'GOLD RUSH',  sub:'every hoop is gold. Double points all level', good:true },
 };
 let bannerNote = '';  // a rival beaten on the same basket as a level-up rides on the level card
 let levelHold = 0;   // seconds the clock stays paused after a level-up, so the card can be read
@@ -329,18 +332,20 @@ function moveHoop(){
     if(fadingHoops.length > 3) fadingHoops.shift();
   }
   hoop2 = null;
-  if(quarter >= 2 && u3 < 0.35){
+  const rush = activeMods.includes('GOLD_RUSH');   // one hoop at a time, every one of them gold
+  if(quarter >= 2 && u3 < 0.35 && !rush){
     // twin possession: near safe 2 + deep 3, separated so both arcs are clean
     hoop.tx = L.nearX[0] + u1*(L.nearX[1]-L.nearX[0]);
     hoop.try = L.nearY[0] + u2*(L.nearY[1]-L.nearY[0]);
     hoop2 = { tx: L.deepX[0] + u4*(L.deepX[1]-L.deepX[0]),
               try: L.deepY[0] + u5*(L.deepY[1]-L.deepY[0]), alpha: 0 };
     hoop2.x = hoop2.tx; hoop2.ry = hoop2.try;
-    popup('2 OR 3? YOUR PICK', W/2, H*0.28, '#ffe9d6', 22);
+    // said twice a game, then the numbered hoops speak for themselves (looks only)
+    if(++twinHints <= 2) popup('2 OR 3? YOUR PICK', W/2, H*0.28, '#ffe9d6', 22);
   }
   wind = activeMods.includes('WIND') ? (u6 < 0.5 ? -1 : 1)*(45 + ((u6*7) % 1)*70) : 0;
-  goldenHoop = !hoop2 && streak > 0 && streak % 4 === 0;   // heat check: every 4th straight make
-  if(goldenHoop){
+  goldenHoop = !hoop2 && (rush || (streak > 0 && streak % 4 === 0));   // heat check: every 4th straight make
+  if(goldenHoop && !rush){
     // one centred line; the hoop itself wears a DOUBLE POINTS tag for as long as it is up
     popup('GOLD HOOP!', W/2, H*0.28, '#ffd23f', 28, true);
     [880, 1108.73, 1318.51].forEach((f, i) =>
@@ -538,7 +543,7 @@ function startGame(m){
   runStartBest = mode === 'daily' ? bestDaily : best;
   resetJuice();
   stage.classList.remove('trayOpen');
-  attempts = 0; makes = 0; swishes = 0; bbCount = 0; bestStreak = 0;
+  attempts = 0; makes = 0; swishes = 0; bbCount = 0; bestStreak = 0; twinHints = 0;
   bbAttempt = false; hornDone = false;
   timeScale = 1; slowmoTarget = 1; freezeT = 0;
   charging = false; chargeT = 0; chargeP = 0; chargeSrc = null;
@@ -739,7 +744,8 @@ function resolveShot(made, swish, bank, tg, b){
     const perfect = !!(b && b.perfect);
     if(perfect) perfects++;
     let pts = ((deep?3:2) + (swish?1:0) + (bank?1:0) + (perfect?1:0)) * mult;
-    let tBonus = timeBonus(swish, wasGolden, perfect);
+    const rushGold = wasGolden && activeMods.includes('GOLD_RUSH');   // a gold-rush hoop doubles points only: no extra seconds, one coin
+    let tBonus = timeBonus(swish, wasGolden && !rushGold, perfect);
     let wasBB = false;
     if(bbAttempt){
       wasBB = true; bbCount++;
@@ -841,7 +847,7 @@ function resolveShot(made, swish, bank, tg, b){
         spMin:50, spMax:220, vy:60, g:500 });
     // v2 juice: points and coins leave the basket for the scoreboard; a beat of hit-stop sells the swish
     flyPoints(hx, hy, wasGolden || perfect ? '#ffc93c' : swish ? '#2de2e6' : '#fff3df', wasBB || mult >= 4);
-    earn(1 + (swish?1:0) + (perfect?1:0) + (wasGolden?3:0) + (wasBB?5:0), hx, hy);
+    earn(1 + (swish?1:0) + (perfect?1:0) + (wasGolden ? (rushGold ? 1 : 3) : 0) + (wasBB?5:0), hx, hy);
     if(swish && !wasBB) freezeT = Math.max(freezeT, perfect ? 0.05 : 0.03);
     camKick = Math.max(camKick, wasBB ? 0 : perfect ? 0.05 : swish ? 0.032 : 0.016);
     buzz(wasBB ? [30, 50, 120] : perfect ? [12, 30, 18] : 14);

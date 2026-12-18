@@ -58,7 +58,7 @@ function updateHUD(){
   if(mk !== lastMods){
     const row = $('modRow');
     row.innerHTML = '';
-    for(const m of activeMods){ const c = document.createElement('span'); c.textContent = MOD_INFO[m].title; row.appendChild(c); }
+    for(const m of activeMods){ const c = document.createElement('span'); c.textContent = MOD_INFO[m].title; if(MOD_INFO[m].good) c.className = 'good'; row.appendChild(c); }
     lastMods = mk;
   }
   const hold = state === 'play' && levelHold > 0;
