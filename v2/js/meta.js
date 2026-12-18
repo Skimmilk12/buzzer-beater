@@ -69,9 +69,9 @@ const KITS = {
   sunset:   { name:'SUNSET',     cost:60,  jersey:'#ff8a3c', trim:'#fff3df', shorts:'#7a2f9a', shoe:'#fff3df', sole:'#ff5d5d', band:'#fff3df' },
   forest:   { name:'EVERGREEN',  cost:120, jersey:'#2faa72', trim:'#fff3df', shorts:'#fff3df', shoe:'#2faa72', sole:'#fff3df', band:'#ffc93c' },
   gum:      { name:'BUBBLEGUM',  cost:120, jersey:'#ff7ab8', trim:'#ffffff', shorts:'#7af0e4', shoe:'#ffffff', sole:'#ff7ab8', band:'#ffffff' },
-  blackout: { name:'BLACKOUT',   cost:200, jersey:'#3a3358', trim:'#ffc93c', shorts:'#3a3358', shoe:'#ffc93c', sole:'#ffffff', band:'#ffc93c' },
-  royal:    { name:'ROYALTY',    cost:300, jersey:'#7a3fd6', trim:'#ffc93c', shorts:'#ffc93c', shoe:'#ffffff', sole:'#7a3fd6', band:'#ffc93c' },
-  ice:      { name:'ICE COLD',   cost:450, jersey:'#eaf8ff', trim:'#27b7e6', shorts:'#27b7e6', shoe:'#eaf8ff', sole:'#27b7e6', band:'#eaf8ff' },
+  blackout: { name:'BLACKOUT',   cost:300, jersey:'#3a3358', trim:'#ffc93c', shorts:'#3a3358', shoe:'#ffc93c', sole:'#ffffff', band:'#ffc93c' },
+  royal:    { name:'ROYALTY',    cost:450, jersey:'#7a3fd6', trim:'#ffc93c', shorts:'#ffc93c', shoe:'#ffffff', sole:'#7a3fd6', band:'#ffc93c' },
+  ice:      { name:'ICE COLD',   cost:700, jersey:'#eaf8ff', trim:'#27b7e6', shorts:'#27b7e6', shoe:'#eaf8ff', sole:'#27b7e6', band:'#eaf8ff' },
   champ:    { name:'CHAMPION',   cost:-1,  jersey:'#ffc93c', trim:'#ffffff', shorts:'#fff3df', shoe:'#ffc93c', sole:'#ffffff', band:'#ffffff', rival:'legend' },
 };
 /* players: who is taking the shot — all free, pick the one that feels like you */
@@ -87,9 +87,9 @@ const LOOKS = {
 const SHOP_BALLS = {
   mint:  { name:'FRESH',  c:['#d4fff7','#7af0e4','#2fae9c'], seam:'rgba(10,60,60,0.75)',    trail:'#7af0e4', cost:80 },
   gum:   { name:'BUBBLE', c:['#ffd6ea','#ff7ab8','#c23f80'], seam:'rgba(90,10,50,0.75)',    trail:'#ff7ab8', cost:80 },
-  beach: { name:'SUNNY',  c:['#ffffff','#ffd23f','#ff5d5d'], seam:'rgba(29,18,51,0.7)',     trail:'#ffd23f', cost:150 },
-  lava:  { name:'MAGMA',  c:['#ffe08a','#ff5a1f','#5a0f0f'], seam:'rgba(255,220,120,0.75)', trail:'#ff5a1f', cost:150 },
-  void:  { name:'VOID',   c:['#6a5acd','#241650','#05030f'], seam:'rgba(45,226,230,0.85)',  trail:'#2de2e6', cost:250 },
+  beach: { name:'SUNNY',  c:['#ffffff','#ffd23f','#ff5d5d'], seam:'rgba(29,18,51,0.7)',     trail:'#ffd23f', cost:200 },
+  lava:  { name:'MAGMA',  c:['#ffe08a','#ff5a1f','#5a0f0f'], seam:'rgba(255,220,120,0.75)', trail:'#ff5a1f', cost:200 },
+  void:  { name:'VOID',   c:['#6a5acd','#241650','#05030f'], seam:'rgba(45,226,230,0.85)',  trail:'#2de2e6', cost:400 },
 };
 Object.assign(SKINS, SHOP_BALLS);
 
