@@ -41,6 +41,19 @@ function paintBackdrop(){
   (P ? P.far : paintFarCity)(cx[1], nightMode);
   (P ? P.near : paintNearCity)(cx[2], nightMode);
   (P ? P.court : paintCourt)(cx[3], nightMode);
+  tintPage(cx[0], cx[3]);
+}
+/* Looks only: where the screen is wider than the game (a phone held sideways), the bars either side take
+   a dimmed copy of the court's own sky and floor colours instead of a flat dark. */
+function tintPage(sky, floor){
+  try{
+    const px = (b, x, y) => { const d = b.getImageData(Math.round(x), Math.round(y), 1, 1).data; return [d[0], d[1], d[2]]; };
+    const dim = c => 'rgb(' + c.map((v, i) => Math.round(v*0.42 + [21, 12, 43][i]*0.58)).join(',') + ')';
+    const sh = sky.canvas.height, fh = floor.canvas.height, f = FLOOR/H;
+    const c0 = dim(px(sky, 1, 1)), c1 = dim(px(sky, 1, sh*f*0.55)), c2 = dim(px(sky, 1, sh*f - 3)), cf = dim(px(floor, 2, fh - 3));
+    const pct = (f*100).toFixed(1) + '%';
+    document.body.style.background = 'linear-gradient(to bottom, ' + c0 + ' 0%, ' + c1 + ' ' + (f*55).toFixed(1) + '%, ' + c2 + ' ' + pct + ', ' + cf + ' ' + pct + ', ' + cf + ' 100%)';
+  }catch(e){}
 }
 
 function paintSky(b, night){
@@ -57,6 +70,7 @@ function paintSky(b, night){
   const R = mulberry32(11);
   const sunX = port ? W*0.56 : W*0.40, sunY = FLOOR - (port ? 190 : 96), sunR = port ? 74 : 84;
   if(night){
+    bgStars = true;
     for(let i=0;i<140;i++){
       const x = R()*W, y = R()*FLOOR*0.6, a = 0.25 + R()*0.6, sz = R()<0.18 ? 2.2 : 1.3;
       b.globalAlpha = a; b.fillStyle = CREAM; b.fillRect(x, y, sz, sz);
