@@ -705,6 +705,7 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 .dv{ display:flex; flex-direction:column; align-items:center; gap:calc(1*var(--u)); width:calc(27*var(--u)); }
 .dv i{ width:calc(12*var(--u)); height:calc(12*var(--u)); }
 .dv b{ font-weight:normal; font-size:calc(2.3*var(--u)); line-height:1.15; }
+.botTag{ display:inline-block; margin-left:.45em; padding:.08em .5em .02em; border-radius:99px; background:var(--ink); color:var(--cream); font-style:normal; font-size:.62em; letter-spacing:.06em; vertical-align:.18em; }
 #duelCount{ font-size:calc(10*var(--u)); line-height:1.05; min-height:1.05em; }
 #duelBack{ font-family:inherit; cursor:pointer; font-size:calc(2.4*var(--u)); color:var(--ink); background:var(--teal);
   border:calc(0.6*var(--u)) solid var(--ink); border-radius:calc(2.6*var(--u)); box-shadow:0 calc(0.9*var(--u)) 0 var(--ink);

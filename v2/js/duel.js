@@ -1,5 +1,6 @@
 /* ── ONLINE DUEL ─────────────────────────────────────────
    Two players, live, on the same hoops: 60 seconds, most points wins.
+   When no other player turns up within a few seconds, a bot steps in, so there is always a game (see BOTS below).
    Each browser plays its own game from the seed the match server hands both of them, and tells the server its
    score as it goes; the server passes it to the other player and names the winner (see server/duel-server.js).
 
@@ -16,14 +17,78 @@ const DUEL_ADJ = ['SWIFT','LUCKY','SLEEPY','MIGHTY','SNEAKY','JOLLY','COSMIC','T
   'CLEVER','DIZZY','ELECTRIC','FLYING','GIANT','HUNGRY','ICY','JUMPY','KIND','LOUD','MELLOW','NIMBLE','PEPPY','QUICK','ROYAL','SUNNY'];
 const DUEL_NOUN = ['OTTER','FALCON','PANDA','TIGER','MOOSE','GECKO','WALRUS','BADGER','COBRA','DINGO','EAGLE','FERRET','GOOSE','HERON','IGUANA','JAGUAR',
   'KOALA','LLAMA','MANTIS','NEWT','OWL','PUFFIN','QUOKKA','RHINO','SLOTH','TOUCAN','URCHIN','VIPER','WOMBAT','YAK','ZEBRA','BISON'];
-const DUEL_WIN_COINS = 15, DUEL_CPU_COINS = 5;
+const DUEL_WIN_COINS = 15, DUEL_BOT_COINS = 10;
+
+/* ── BOTS ────────────────────────────────────────────────
+   A bot is always called a bot on screen. It plays shot by shot with the game's own scoring (2s and 3s, swish and
+   perfect bonuses, the streak multiplier, gold hoops, a buzzer beater at the horn), so its score climbs the way a
+   person's does. How good it is depends on who it is playing: it aims a little below that player's usual score,
+   gets sharper every time it loses and eases off when it wins. The eight names are a ladder: the better you play,
+   the further up it you are met. Bots use Math.random only, never the game's seeded rng. */
+const DUEL_BOTS = [
+  { name:'RUSTY',       short:'RUSTY',    upTo:110,  col:'#c98a5c', band:'#ff8a3c' },
+  { name:'CLANK',       short:'CLANK',    upTo:170,  col:'#9fb3c8', band:'#ffc93c' },
+  { name:'BEEP BOOP',   short:'BEEP',     upTo:250,  col:'#7af0e4', band:'#2de2e6' },
+  { name:'SPROCKET',    short:'SPROCKET', upTo:350,  col:'#ffc93c', band:'#ff5d5d' },
+  { name:'DUNKTRON',    short:'DUNKTRON', upTo:470,  col:'#ff8a3c', band:'#fff3df' },
+  { name:'SWISHBOT',    short:'SWISHBOT', upTo:620,  col:'#27b7e6', band:'#ffc93c' },
+  { name:'NET-9000',    short:'NET-9000', upTo:800,  col:'#b78cff', band:'#ff4fa3' },
+  { name:'THE MACHINE', short:'MACHINE',  upTo:1e9,  col:'#ff5d5d', band:'#1d1233' },
+];
+const BOT_FLIGHT = 0.9;      // seconds a shot spends in the air: one let go before the horn can land after it
+/* everything about how a bot plays follows from one number, s: 0 is a beginner, 1 hardly ever misses */
+function botMake(s){
+  return { s, tempo: 2.9 - 1.2*s, pMake: 0.42 + 0.57*s, pPerfect: 0.10 + 0.80*s, pSwish: 0.55 + 0.44*s,
+    wave: Math.random()*6.283, streak: 0, makes: 0, shots: 0, next: 0, miss: false };
+}
+/* one shot: returns the points it scored (0 = a miss). lead = how far ahead the bot is, as a share of the scores */
+function botShot(c, lead, buzzer){
+  const lvl = Math.min(6, Math.floor(c.makes/6));           // levels get harder as the baskets add up, as they do for a player
+  let p = c.pMake - 0.012*lvl*(1 - c.s)
+    + 0.07*(1 - 0.7*c.s)*Math.sin(c.wave + c.shots*0.55)    // hot and cold spells, steadier the better the bot
+    - (c.miss ? 0.06*(1 - c.s) : 0)                         // a miss rattles a weaker shooter
+    - clamp(lead, -1, 1)*0.05;                              // digs in when behind, coasts a little when ahead
+  c.shots++;
+  if(Math.random() >= clamp(p, 0.05, 0.992)){ c.streak = 0; c.miss = true; return 0; }
+  c.miss = false; c.streak++; c.makes++;
+  const deep = Math.random() < (lvl === 0 ? 0.3 : 0.62), swish = Math.random() < c.pSwish;
+  let pts = (hoopPts(deep) + (swish ? 1 : Math.random() < 0.25 ? 1 : 0) + (Math.random() < c.pPerfect ? 1 : 0)) * multFor(c.streak);
+  if(c.makes > 4 && Math.random() < 0.3) pts *= 2;          // a gold hoop, or a gold-rush level
+  return buzzer ? pts*3 : pts;
+}
+function botGap(c){ return c.tempo*(0.82 + 0.36*Math.random()) + (c.miss ? 0.25 : 0) + (Math.random() < 0.07 ? 0.5 + Math.random() : 0); }
+function botFirst(c){ return 0.5 + c.tempo*0.55 + Math.random()*0.5; }
+/* what a bot of each strength scores on average, found by playing it a few hundred quiet games (a few milliseconds) */
+let botTable = null;
+function botSkillFor(target){
+  if(!botTable){
+    botTable = [];
+    for(let i = 0; i <= 20; i++){
+      let sum = 0;
+      for(let g = 0; g < 160; g++){
+        const c = botMake(i/20);
+        for(let t = botFirst(c); t - BOT_FLIGHT < DUEL_SECS; t += botGap(c)) sum += botShot(c, 0, t > DUEL_SECS);
+      }
+      botTable.push(Math.max(sum/160, i ? botTable[i - 1] + 1 : 0));
+    }
+  }
+  const T = botTable;
+  if(target <= T[0]) return 0;
+  for(let i = 1; i <= 20; i++) if(target <= T[i]) return (i - 1 + (target - T[i - 1])/(T[i] - T[i - 1]))/20;
+  return 1;
+}
 
 function duelNameOf(n){ return DUEL_ADJ[n[0] % DUEL_ADJ.length] + ' ' + DUEL_NOUN[n[1] % DUEL_NOUN.length]; }
 /* an opponent is drawn with one of the rivals' faces, picked by their name so it is always the same one */
-function duelRival(n, cpu){
-  const i = cpu ? 0 : (n[0]*5 + n[1]*3) % RIVALS.length, tpl = RIVALS[i];
-  return { id:'duel-' + i, duel:true, col: tpl.col, look: tpl.look, score: 0,
-    name: cpu ? 'THE COMPUTER' : duelNameOf(n), short: cpu ? 'COMPUTER' : DUEL_NOUN[n[1] % DUEL_NOUN.length] };
+function duelRival(n){
+  const i = (n[0]*5 + n[1]*3) % RIVALS.length, tpl = RIVALS[i];
+  return { id:'duel-' + i, duel:true, col: tpl.col, look: tpl.look, score: 0, name: duelNameOf(n), short: DUEL_NOUN[n[1] % DUEL_NOUN.length] };
+}
+/* a bot is steel-skinned and wears a visor, so it never passes for a person */
+function botRival(i){
+  const b = DUEL_BOTS[i];
+  return { id:'bot-' + i, duel:true, bot:true, col: b.col, score: 0, name: b.name, short: b.short, acc:['shades'],
+    look:{ skin:'#c9d3e6', skinShade:'#9aa7c2', hair:'#5d6a8a', style:'buzz', band: b.band } };
 }
 
 const Duel = {
@@ -37,7 +102,8 @@ const Duel = {
   result: null, final: null, verdict: '', settled: false, dropped: false, foeGone: false, wantAgain: false, foeWants: false,
   waitTimer: 0, reopen: null, bonus: 0,
   rec: { w:0, l:0, d:0, run:0 },
-  cpuLevel: 0,
+  form: { avg:0, n:0, edge:0 },    // how this player usually scores in a duel, and how hard the bots are leaning on them
+  botAt: 0, quick: false, away: false, awayMs: 0, hidAt: 0, readyAt: 0,
   now(){ return Date.now(); },      // the wall clock: it keeps going while a phone sleeps
   seen(){ return document.visibilityState !== 'hidden'; },
   /* every request to the server carries a fresh number, so an answer to an older request can be told apart */
@@ -45,28 +111,40 @@ const Duel = {
 
   /* ── saved bits: the name you were dealt and your record ── */
   load(){
+    // each saved value is read on its own, so one damaged one cannot take the others with it
     try{
       const n = (localStorage.getItem('bbDuelName') || '').split(',').map(Number);
       if(n.length === 2 && n.every(x => Number.isInteger(x) && x >= 0 && x < 32)) this.me = n; else this.reroll(true);
+    }catch(e){ this.reroll(true); }
+    try{
       const r = JSON.parse(localStorage.getItem('bbDuelRec') || 'null');
       if(r && typeof r === 'object') for(const k of ['w','l','d','run']) if(Number.isFinite(r[k])) this.rec[k] = Math.max(0, r[k] | 0);
-    }catch(e){ this.reroll(true); }
+    }catch(e){}
+    try{
+      const f = JSON.parse(localStorage.getItem('bbDuelForm') || 'null');
+      if(f && typeof f === 'object'){
+        if(Number.isFinite(f.avg)) this.form.avg = clamp(f.avg, 0, 5000);
+        if(Number.isFinite(f.n)) this.form.n = Math.max(0, f.n | 0);
+        if(Number.isFinite(f.edge)) this.form.edge = clamp(f.edge | 0, -4, 5);
+      }
+    }catch(e){}
   },
   reroll(quiet){
     this.me = [(Math.random()*DUEL_ADJ.length) | 0, (Math.random()*DUEL_NOUN.length) | 0];
     try{ localStorage.setItem('bbDuelName', this.me.join(',')); }catch(e){}
     if(!quiet){ this.send({ t:'hello', n: this.me }); this.paintMe(); }
   },
-  saveRec(){ try{ localStorage.setItem('bbDuelRec', JSON.stringify(this.rec)); }catch(e){} },
+  saveRec(){ try{ localStorage.setItem('bbDuelRec', JSON.stringify(this.rec)); localStorage.setItem('bbDuelForm', JSON.stringify(this.form)); }catch(e){} },
 
   /* ── the connection ── */
   connected(){ return !!this.ws && this.ws.readyState === 1; },
   send(o){ if(this.connected()){ try{ this.ws.send(JSON.stringify(o)); }catch(e){} } },
   connect(){
     if(this.ws && this.ws.readyState <= 1) return;
-    if(!DUEL_URL){ this.panel('fail'); return; }
+    const noServer = () => { if(!(this.phase === 'wait' && this.via === 'find')) this.panel('fail'); };   // a quick match gets its bot either way
+    if(!DUEL_URL){ noServer(); return; }
     let ws;
-    try{ ws = new WebSocket(DUEL_URL); }catch(e){ this.panel('fail'); return; }
+    try{ ws = new WebSocket(DUEL_URL); }catch(e){ noServer(); return; }
     this.ws = ws;
     let wasOpen = false;
     ws.onopen = () => {
@@ -94,6 +172,10 @@ const Duel = {
       this.pending = null;
       if(state === 'title'){ this.toLobby(''); this.panel('fail'); } else this.toLobby('THE CONNECTION DROPPED BEFORE THE START.');
       return;
+    }
+    if(this.phase === 'wait' && this.via === 'find'){
+      // no server, so no player can turn up: the bot need not keep them waiting
+      this.pending = null; this.online = 0; this.botAt = Math.min(this.botAt, this.now() + 1200); return;
     }
     // in the lobby or waiting: a connection that was working gets a few quiet tries before giving up
     // (a phone often hangs up while its owner is in another app sending the friend code)
@@ -127,10 +209,17 @@ const Duel = {
     this.toLobby(why === 'noshow' ? 'THE OTHER PLAYER NEVER SHOWED UP.' : 'THE OTHER PLAYER LEFT BEFORE THE START.');
   },
   onMsg(m){
+    if(this.cpu && m.t !== 'online') return;     // a bot game is being played here: a late word about an older request changes nothing
     switch(m.t){
-      case 'online': this.online = m.n | 0; this.retries = 0; this.paintLobby(); break;
+      case 'online':
+        this.online = m.n | 0; this.retries = 0; this.paintLobby();
+        // the first count can arrive after QUICK MATCH was pressed: if people are about, give them longer to turn up
+        if(this.phase === 'wait' && this.via === 'find' && this.online > 1 && this.botAt - this.waitSince < 7000) this.botAt = this.waitSince + 7000 + Math.random()*3000;
+        break;
       case 'wait': break;
-      case 'room': this.roomCode = String(m.code || '').slice(0, 4); this.paintWait(); break;
+      case 'room':
+        if(this.phase !== 'wait' || this.via !== 'room') break;      // an answer to a code that was asked for and then given up
+        this.roomCode = String(m.code || '').slice(0, 4); this.paintWait(); break;
       case 'err':
         if(m.why === 'noroom' || m.why === 'busy'){
           if(this.phase !== 'lobby' && this.phase !== 'wait') break;
@@ -210,7 +299,7 @@ const Duel = {
   paintLobby(){
     const el = $('duelOnline');
     el.textContent = !DUEL_URL ? '' : !this.connected() ? 'CONNECTING…'
-      : this.online <= 1 ? 'NOBODY ELSE IS ONLINE RIGHT NOW' : (this.online - 1) + ' OTHER PLAYER' + (this.online === 2 ? '' : 'S') + ' ONLINE NOW';
+      : this.online <= 1 ? 'NO OTHER PLAYERS ONLINE RIGHT NOW · A BOT WILL PLAY YOU' : (this.online - 1) + ' OTHER PLAYER' + (this.online === 2 ? '' : 'S') + ' ONLINE NOW';
     const r = this.rec, n = r.w + r.l + r.d;
     $('duelRecord').textContent = n ? 'YOUR RECORD · ' + r.w + ' WON · ' + r.l + ' LOST' + (r.d ? ' · ' + r.d + ' DRAWN' : '') + (r.run >= 2 ? ' · ' + r.run + ' WINS IN A ROW' : '') : '';
   },
@@ -220,12 +309,16 @@ const Duel = {
     $('duelRoomCode').textContent = this.roomCode;
     $('duelRoomCode').style.display = room ? '' : 'none';
     $('duelWaitSub').textContent = room ? 'Your friend taps ONLINE on the title screen and types this code. The game starts the moment they join.'
-      : 'The game starts the moment someone else taps QUICK MATCH.';
-    $('duelCpuBtn').style.display = 'none'; $('duelWaitMore').textContent = '';
+      : 'If no player turns up in a few seconds, a bot steps in. You always get a game.';
+    $('duelWaitMore').textContent = '';
   },
   ask(o){ o.q = this.bump(); if(this.connected()) this.send(o); else { this.pending = o; this.connect(); } },
   find(){
+    this.cpu = null; this.away = false;
     this.phase = 'wait'; this.via = 'find'; this.joining = false; this.roomCode = ''; this.waitSince = this.now();
+    // how long a person gets to turn up before a bot takes the game: longer when the server says somebody else is about
+    this.botAt = this.waitSince + (this.online > 1 ? 7000 + Math.random()*3000 : this.quick ? 1200 + Math.random()*800 : 2500 + Math.random()*1500);
+    this.quick = false;
     this.panel('wait'); this.paintWait();
     this.ask({ t:'find' });
   },
@@ -246,14 +339,14 @@ const Duel = {
   back(){
     if(this.phase === 'wait'){ this.bump(); this.send({ t:'cancel' }); this.pending = null; this.phase = 'lobby'; this.panel('menu'); this.paintLobby(); return; }
     if(this.phase === 'paired'){ this.bump(); this.send({ t:'leave' }); this.toLobby(''); return; }   // still waiting on them: free to go
-    if(this.phase === 'countdown') return;      // the match is on: too late to slip away quietly
+    if(this.phase === 'countdown'){ if(this.cpu) this.toLobby(''); return; }      // against a person the match is on: too late to slip away quietly
     this.close();
   },
 
   /* ── an opponent is found: show who, and tell the server once this player is looking ── */
   pair(n){
     clearTimeout(this.waitTimer);
-    this.cpu = null; this.foe = n; this.foeRival = duelRival(n, false); this.joining = false;
+    this.cpu = null; this.foe = n; this.foeRival = duelRival(n); this.joining = false;
     this.phase = 'paired'; this.pairedAt = this.now(); this.readySent = false; this.countTxt = '';
     this.showVs();
   },
@@ -262,6 +355,7 @@ const Duel = {
     setFace($('dvFoe'), this.foeRival);
     $('dvMeName').textContent = duelNameOf(this.me);
     $('dvFoeName').textContent = this.foeRival.name;
+    if(this.foeRival.bot){ const tag = document.createElement('em'); tag.className = 'botTag'; tag.textContent = 'BOT'; $('dvFoeName').appendChild(tag); }
     $('duelCount').textContent = 'GET READY'; $('duelVsNote').textContent = '';
     this.panel('vs');
     $('overOverlay').classList.add('hidden');      // a rematch starts from the result screen
@@ -270,22 +364,31 @@ const Duel = {
   /* ── a match is set: the countdown, then the game ── */
   arm(n, cpu, seed, inMs){
     clearTimeout(this.waitTimer);
-    this.cpu = cpu; this.foe = n; this.foeRival = duelRival(n, !!cpu); this.seed = seed;
+    this.cpu = cpu; this.foe = n; this.foeRival = cpu ? botRival(cpu.bot) : duelRival(n); this.seed = seed;
     this.startAt = this.now() + inMs; this.endAt = this.startAt + DUEL_SECS*1000;
     this.foeScore = 0; this.foeSeen = 0; this.foeStreak = 0; this.lead = 0; this.leadSaidAt = 0;
     this.sentScore = -1; this.sentStreak = -1;
     this.result = null; this.final = null; this.verdict = ''; this.settled = false; this.dropped = false;
-    this.foeGone = false; this.wantAgain = false; this.foeWants = false; this.bonus = 0;
+    this.foeGone = false; this.wantAgain = false; this.foeWants = false; this.bonus = 0; this.awayMs = 0; this.hidAt = 0;
     this.phase = 'countdown'; this.countTxt = ''; this.joining = false;
     this.showVs();
   },
-  startCpu(){
+  /* the score a bot should aim for against this player: a little under what they usually get, nudged by how the
+     last few bot games went, and never exactly the same twice */
+  botTarget(){
+    const f = this.form;
+    const usual = f.n ? f.avg : best > 0 ? clamp(best*0.7, 55, 450) : 55;      // a first-timer meets a gentle one
+    return clamp(usual*0.9*Math.pow(1.09, f.edge)*(0.88 + 0.24*Math.random()), 45, 1100);
+  },
+  /* no player turned up (or the server could not be reached): a bot takes the game */
+  startBot(why){
     if(!this.cpu && this.phase !== 'lobby' && this.phase !== 'off'){ this.bump(); this.send({ t:'leave' }); }   // stop looking, or step away from a finished match
     this.pending = null;
-    // the computer gets a little sharper each time you beat it
-    const lvl = Math.min(6, this.cpuLevel);
-    this.arm([0, 0], { p: 0.5 + lvl*0.04, gap: 2300 - lvl*90, next: 0, streak: 0 }, ((Math.random()*2**31) | 0) || 1, 3500);
-    this.cpu.next = this.startAt + 1500;
+    const T = this.botTarget(), c = botMake(botSkillFor(T));
+    c.bot = DUEL_BOTS.findIndex(b => T <= b.upTo);
+    c.note = why || 'No other player was looking, so a bot stepped in.';
+    this.arm([0, 0], c, ((Math.random()*2**31) | 0) || 1, 3500);
+    c.next = this.startAt + botFirst(c)*1000;
   },
   begin(){
     this.phase = 'live';
@@ -293,15 +396,15 @@ const Duel = {
     startGame('duel');
   },
   clockLeft(){ return clamp((this.endAt - this.now())/1000, 0, DUEL_SECS); },
+  /* the bot's shots that have landed by now. c.next is when its next one comes down; a shot let go before the horn
+     still counts, and if it drops it is a buzzer beater, as it would be for a player */
+  botInAir(){ const c = this.cpu; return !!c && c.next - BOT_FLIGHT*1000 < this.endAt; },
   cpuStep(now){
     const c = this.cpu;
-    while(c && now >= c.next && c.next < this.endAt){
-      if(Math.random() < c.p){
-        c.streak++;
-        this.foeScore += ((Math.random() < 0.3 ? 3 : 2) + (Math.random() < 0.4 ? 1 : 0)) * multFor(c.streak);
-      } else c.streak = 0;
+    while(c && now >= c.next && this.botInAir()){
+      this.foeScore += botShot(c, (this.foeScore - score)/Math.max(150, score, this.foeScore), c.next > this.endAt);
       this.foeStreak = c.streak;
-      c.next += c.gap*(0.8 + Math.random()*0.4);
+      c.next += botGap(c)*1000;
     }
   },
 
@@ -310,8 +413,11 @@ const Duel = {
     if(this.phase !== 'live') return;
     this.phase = 'over';
     if(this.cpu){
-      this.cpuStep(this.endAt + 1);
-      this.settle(this.result || { you: score, foe: this.foeScore, why:'done' });
+      const done = () => { if(this.phase !== 'over' || this.settled || !this.cpu) return; if(!this.result) this.cpuStep(1e15); this.settle(this.result || { you: score, foe: this.foeScore, why:'done' }); };
+      this.cpuStep(this.now());
+      // the bot may have a last shot in the air, the same as a person would
+      if(!this.result && this.botInAir()){ this.paintOver(); this.waitTimer = setTimeout(done, clamp(this.cpu.next - this.now() + 350, 200, 2500)); }
+      else done();
       return;
     }
     if(this.result){ this.settle(this.result); return; }
@@ -336,13 +442,19 @@ const Duel = {
     const v = r.why === 'left' ? 'win' : r.why === 'quit' ? 'quit' : r.why === 'lost' ? 'lost'
       : r.you > r.foe ? 'win' : r.you < r.foe ? 'lose' : 'draw';
     this.verdict = v;
-    if(this.cpu){ if(v === 'win') this.cpuLevel++; else if(v === 'lose') this.cpuLevel = Math.max(0, this.cpuLevel - 1); }
-    else if(v !== 'lost'){
-      // only games against a real person count toward the record
+    if(v !== 'lost'){
+      // every finished duel counts toward the record, against a person or a bot
       if(v === 'win'){ this.rec.w++; this.rec.run++; } else if(v === 'draw'){ this.rec.d++; } else { this.rec.l++; this.rec.run = 0; }
+      if(v === 'win' || v === 'lose' || v === 'draw'){
+        // a full game played: remember how this player scores, and lean the bots harder or softer
+        const f = this.form;
+        const there = this.awayMs < 15000;      // a game mostly spent in another app says nothing about how they play
+        if(r.why !== 'left' && there){ f.avg = f.n ? f.avg*0.65 + r.you*0.35 : r.you; f.n++; }
+        if(this.cpu && there) f.edge = clamp(f.edge + (v === 'win' ? 1 : v === 'lose' ? -1 : 0), -4, 5);
+      }
       this.saveRec();
     }
-    this.bonus = v === 'win' ? (this.cpu ? DUEL_CPU_COINS : DUEL_WIN_COINS) : 0;
+    this.bonus = v === 'win' ? (this.cpu ? DUEL_BOT_COINS : DUEL_WIN_COINS) : 0;
     if(this.bonus){ addCoins(this.bonus); saveMeta(); }
     if(v === 'win' && state === 'over'){
       spawnParts(90, W/2, H*0.4, { colors:['#ffb000','#ff2e63','#2de2e6','#ffe9d6','#ffd23f'],
@@ -354,7 +466,7 @@ const Duel = {
   paintOver(){
     if(state !== 'over' || mode !== 'duel') return;
     const f = this.foeRival, who = f ? f.name : 'THEM', v = this.verdict;
-    $('finalLabelEl').textContent = this.cpu ? 'PRACTICE DUEL · YOUR SCORE' : 'ONLINE DUEL · YOUR SCORE';
+    $('finalLabelEl').textContent = this.cpu ? 'DUEL AGAINST A BOT · YOUR SCORE' : 'ONLINE DUEL · YOUR SCORE';
     const g = $('gradeLine');
     g.textContent = !this.settled ? 'WAITING FOR THEIR LAST SHOT…'
       : v === 'win' ? (this.final.why === 'left' ? 'THEY LEFT · YOU WIN' : 'YOU WIN!')
@@ -369,7 +481,8 @@ const Duel = {
     $('againBtn').style.visibility = this.settled ? '' : 'hidden';
     const r = this.rec;
     $('duelNote').textContent = !this.settled ? ''
-      : this.cpu ? (v === 'win' ? 'THE COMPUTER PLAYS A LITTLE BETTER NEXT TIME' : 'PRACTICE GAMES DO NOT COUNT TOWARD YOUR RECORD')
+      : this.cpu && v === 'quit' ? 'YOUR RECORD · ' + r.w + ' WON · ' + r.l + ' LOST'
+      : this.cpu ? 'YOUR RECORD · ' + r.w + ' WON · ' + r.l + ' LOST' + (r.run >= 2 ? ' · ' + r.run + ' WINS IN A ROW' : v === 'win' ? ' · THE NEXT BOT IS TOUGHER' : '')
       : this.foeGone && !ended ? who + ' HAS LEFT'
       : this.wantAgain ? 'REMATCH ASKED · WAITING FOR ' + who + ' TO SAY YES'
       : this.foeWants ? who + ' WANTS A REMATCH'
@@ -380,7 +493,7 @@ const Duel = {
   /* the big button on the result screen */
   again(){
     if(this.phase !== 'over' || !this.settled) return;
-    if(this.cpu){ this.startCpu(); return; }
+    if(this.cpu){ this.quick = true; this.reopen = { find:true }; goTitle(); return; }   // back to looking: a person if one is about, a bot if not
     if(this.foeGone || !this.connected() || ['left','quit','lost'].includes(this.final.why)){ this.reopen = { find:true }; goTitle(); return; }
     if(this.wantAgain){ this.reopen = { find:true }; goTitle(); return; }   // tired of waiting for an answer: find someone else
     this.wantAgain = true; this.via = 'again'; this.send({ t:'again', q: this.bump() }); this.paintOver();
@@ -402,21 +515,24 @@ function duelFrame(){
   if(D.phase === 'off' || D.phase === 'lobby') return;
   const now = D.now();
   if(D.phase === 'wait'){
-    // nobody about: offer a practice game instead of an empty wait
-    if(!D.roomCode && now - D.waitSince > 7000 && $('duelCpuBtn').style.display === 'none'){
-      $('duelCpuBtn').style.display = '';
-      $('duelWaitMore').textContent = 'Nobody else is looking right now. Keep waiting, or warm up against the computer.';
-    }
+    if(D.via === 'find' && !D.roomCode && now >= D.botAt) D.startBot();      // nobody about: a bot takes the game
     return;
   }
   if(D.phase === 'paired'){
     // this runs only while the game is on screen, which is exactly when a player is ready
-    if(!D.readySent && D.seen() && D.connected()){ D.readySent = true; D.send({ t:'ready' }); }
+    if(!D.readySent && D.seen() && D.connected()){ D.readySent = true; D.readyAt = now; D.send({ t:'ready' }); }
     if(now - D.pairedAt > 2500 && !$('duelVsNote').textContent) $('duelVsNote').textContent = 'Waiting for the other player to be ready…';
+    // a quick-match stranger who is not looking at the game (their tab is in the background) does not get to hold this one up
+    if(D.via === 'find' && D.readySent && now - D.readyAt > 8000) D.startBot('That player was not ready, so a bot stepped in.');
     return;
   }
   if(D.phase === 'countdown'){
-    $('duelVsNote').textContent = '';
+    $('duelVsNote').textContent = D.cpu ? D.cpu.note : '';
+    if(D.cpu && now - D.startAt > 500){
+      // the page was out of sight when a bot game should have started: a bot can wait, so the countdown starts over
+      const late = now + 3500 - D.startAt;
+      D.startAt += late; D.endAt += late; D.cpu.next += late; D.countTxt = '';
+    }
     const left = (D.startAt - now)/1000;
     const txt = left > 3 ? 'GET READY' : left > 0 ? String(Math.ceil(left)) : 'GO!';
     if(txt !== D.countTxt){
@@ -452,6 +568,18 @@ function duelFrame(){
   }
 }
 
+/* out of sight: a player who cannot see the game must not be handed to someone as an opponent */
+document.addEventListener('visibilitychange', () => {
+  const D = Duel, hidden = document.visibilityState === 'hidden';
+  if(D.phase === 'wait' && D.via === 'find'){
+    if(hidden){ D.away = true; D.bump(); D.send({ t:'cancel' }); D.pending = null; }
+    else if(D.away){ D.away = false; if(D.now() < D.botAt) D.ask({ t:'find' }); }      // back in time: look again
+  }
+  if(D.cpu && D.phase === 'live'){
+    if(hidden) D.hidAt = D.now(); else if(D.hidAt){ D.awayMs += D.now() - D.hidAt; D.hidAt = 0; }
+  }
+});
+
 /* ── wiring ── */
 Duel.load();
 $('duelOverlay').addEventListener('pointerdown', e => e.stopPropagation());
@@ -463,8 +591,7 @@ $('duelJoinBtn').addEventListener('click', () => Duel.join());
 $('duelCode').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); Duel.join(); } });
 $('duelCode').addEventListener('input', () => { const el = $('duelCode'); el.value = el.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4); });
 $('duelReroll').addEventListener('click', () => Duel.reroll());
-$('duelCpuBtn').addEventListener('click', () => Duel.startCpu());
-$('duelCpuBtn2').addEventListener('click', () => Duel.startCpu());
+$('duelCpuBtn2').addEventListener('click', () => Duel.startBot('The match server is out of reach, so a bot stepped in.'));
 $('duelRetryBtn').addEventListener('click', () => { Duel.phase = 'lobby'; Duel.retries = 0; Duel.panel('menu'); Duel.paintLobby(); Duel.connect(); });
 $('duelBack').addEventListener('click', () => Duel.back());
 $('duelQuitBtn').addEventListener('click', e => { e.stopPropagation(); Duel.forfeit(); });

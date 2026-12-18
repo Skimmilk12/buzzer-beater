@@ -44,7 +44,7 @@ function rivalFace(r){
   const c = document.createElement('canvas'); c.width = c.height = 150;
   const keep = KIT;
   try{
-    KIT = r.id === 'duel-me' ? Object.assign({}, KIT) : Object.assign({}, KIT, r.look, { acc:null, pat:null });
+    KIT = r.id === 'duel-me' ? Object.assign({}, KIT) : Object.assign({}, KIT, r.look, { acc: r.acc || null, pat:null });
     ctx.save(); ctx.setTransform(2.6, 0, 0, 2.6, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = r.col; ctx.fillRect(0, 0, 60, 60);
     drawHead(29, 35, 0, 0, false);

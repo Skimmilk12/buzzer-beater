@@ -388,7 +388,7 @@ function drawSideRival(){
   ctx.beginPath(); ctx.ellipse(0, 7, 22, 4.6, 0, 0, Math.PI*2); ctx.fill();
   ctx.translate(0, -hop);
   ctx.scale(-s, s);                                   // faces the shooter
-  KIT = Object.assign({}, KIT, r.look, { shoe:'#fff3df', sole:r.col, acc:null, pat:null });   // a rival never wears the player's gear
+  KIT = Object.assign({}, KIT, r.look, { shoe:'#fff3df', sole:r.col, acc: r.acc || null, pat:null });   // a rival never wears the player's gear
   try{
   const sl = (beaten || gone) ? 1 : 0;
   const stride = side.a < 1 && !beaten ? Math.sin(now*14)*5 : 0;

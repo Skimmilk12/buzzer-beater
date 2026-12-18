@@ -330,7 +330,7 @@ $('musicBtn').addEventListener('click', e => {
 
 /* save backup — itch's shared iframe origin has a history of localStorage
    wipes, so players get a copy-paste escape hatch */
-const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbCourts','bbLastDay','bbGift','bbLook','bbBalls','bbLife','bbDuelRec','bbDuelName'];
+const SAVE_KEYS_FIXED = ['buzzerBeaterHigh','bbBadges','bbSkin','bbMusic','bbStreak','bbStars','bbPlayed','bbTut','bbCoins','bbKits','bbKit','bbCourt','bbCourts','bbLastDay','bbGift','bbLook','bbBalls','bbLife','bbDuelRec','bbDuelName','bbDuelForm'];
 const SAVE_PREFIXES = ['bbDaily-','bbMissions-'];
 function pruneOldDays(){
   // per-day keys older than a week serve no purpose — keep storage lean
