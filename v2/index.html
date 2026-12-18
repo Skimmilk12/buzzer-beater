@@ -79,7 +79,7 @@
       <button class="chipBtn" id="lockerBtn">LOCKER<small id="lockerSub"></small></button>
     </div>
     <div id="missionBox">
-      <div id="missionHead">⭐ MISSIONS <span id="missionCount"></span><span id="starCount"></span></div>
+      <div id="missionHead"><b id="missionTitle"></b><span id="missionCount"></span><span id="starCount"></span></div>
       <div id="missionList"></div>
     </div>
     <div class="howto"><span class="k">HOLD</span> to charge &nbsp;<span class="k">LET GO</span> to shoot<br>let go in the <b>teal band</b> and it always goes in<span class="dot"> &nbsp;·&nbsp; </span><br class="pbr">every basket <b>adds time</b></div>
@@ -129,7 +129,7 @@
     <div class="finalScore" id="finalScoreEl">0</div>
     <div class="subLine">
       <span id="gradeLine"></span>
-      <span id="newRecord" style="display:none">★ NEW SEASON HIGH ★</span>
+      <span id="newRecord" style="display:none">★ NEW BEST SCORE ★</span>
       <span id="soClose"></span>
     </div>
     <div id="overTip"></div>
@@ -160,15 +160,23 @@
     <div class="cta">TAP TO KEEP PLAYING</div>
     <button class="chipBtn" id="howBtn2">HOW TO PLAY</button>
   </div>
+  <div class="overlay hidden" id="rivalsOverlay">
+    <div class="howCard rvCard">
+      <div class="howHead">THE RIVALS</div>
+      <div class="rvLead" id="rvLead"></div>
+      <div id="rvList"></div>
+      <button id="rvClose">BACK</button>
+    </div>
+  </div>
   <div class="overlay hidden" id="howOverlay">
     <div class="howCard">
       <div class="howHead">HOW TO PLAY</div>
       <div class="howRow"><i class="hi hiMeter"><b></b></i><p><b>SHOOT</b>Hold to fill the power meter. Let go inside the <u>teal band</u> and the shot always goes in. The white middle is a PERFECT.</p></div>
-      <div class="howRow"><i class="hi hiTime"><b></b></i><p><b>TIME</b>The clock never stops. Every basket adds seconds. When it hits zero the game is over.</p></div>
+      <div class="howRow"><i class="hi hiTime"><b></b></i><p><b>TIME</b>The clock is always counting down. Every basket adds seconds. When it hits zero the game is over.</p></div>
       <div class="howRow"><i class="hi hiStreak">×3</i><p><b>STREAK</b>Baskets in a row multiply your points: 2 in a row ×2, 3 ×3, 5 ×4, 7 ×5. One miss resets it.</p></div>
-      <div class="howRow"><i class="hi hiPips"><b></b><b></b><b></b><s></s><s></s><s></s></i><p><b>LEVELS</b>Every 6 baskets is a new level. Each level adds one twist, like wind or a faster meter.</p></div>
+      <div class="howRow"><i class="hi hiPips"><b></b><b></b><b></b><s></s><s></s><s></s></i><p><b>LEVELS</b>Every 6 baskets is a new level. Each level changes one thing, like wind or a faster meter.</p></div>
       <div class="howRow"><i class="hi hiRival" id="howFace"></i><p><b>RIVALS</b>Beat a rival's score to win coins and new courts to play on.</p></div>
-      <div class="howPts"><span>BASKET <b>2</b></span><span>BEHIND THE LINE <b>3</b></span><span>SWISH <b>+1</b></span><span>PERFECT <b>+1</b></span><span>GOLD HOOP <b>×2</b></span><span>BUZZER BEATER <b>×3</b></span></div>
+      <div class="howPts"><span>BASKET <b>2</b></span><span>BEHIND THE LINE <b>3</b></span><span>SWISH <b>+1</b></span><span>BANK SHOT <b>+1</b></span><span>PERFECT <b>+1</b></span><span>GOLD HOOP <b>×2</b></span><span>BUZZER BEATER <b>×3</b></span></div>
       <button id="howClose">GOT IT</button>
     </div>
   </div>

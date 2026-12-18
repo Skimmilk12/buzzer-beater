@@ -37,7 +37,7 @@ function updateHUD(){
     }
   } else { lastChase = ''; lastGoal = ''; }
   // whole seconds until it gets tense, then tenths
-  const c = tut ? 'WARM-UP' : clock >= 10 ? String(Math.ceil(clock)) : clock.toFixed(1);
+  const c = tut ? 'WARM-UP' : clock >= 10 ? String(Math.floor(clock)) : (Math.floor(clock*10)/10).toFixed(1);
   if(c !== lastClockTxt){ clockEl.textContent = c; lastClockTxt = c; }
   // the time bar drains toward empty; a make visibly shoves it back up
   const fillW = tut ? '100%' : (clamp(clock/MAX_CLOCK, 0, 1)*100).toFixed(1) + '%';
@@ -110,6 +110,7 @@ function press(src){
     // keyboard players can still answer the card in front of them
     if(src === 'key'){
       if(!$('howOverlay').classList.contains('hidden')) closeHow();
+      else if(!$('rivalsOverlay').classList.contains('hidden')) closeRivals();
       else if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(true);
       else if(!$('giftOverlay').classList.contains('hidden')) collectGift();
     }
@@ -169,7 +170,7 @@ window.addEventListener('keydown', e => {
   } else if(e.code === 'KeyG' && state === 'title'){
     if(!e.repeat) startGodDemo();   // localhost-only inside; no-op in production
   } else if(e.code === 'KeyP'){
-    if(!e.repeat) togglePause();
+    if(!e.repeat && !modalOpen()) togglePause();
   } else if(e.code === 'KeyR' && state === 'over'){
     if(!modalOpen() &&
        !Portal.adActive &&
@@ -208,6 +209,8 @@ function goTitle(){
   stage.classList.remove('playing');
   $('overOverlay').classList.add('hidden');
   $('lockerOverlay').classList.add('hidden');
+  $('howOverlay').classList.add('hidden');
+  $('rivalsOverlay').classList.add('hidden');
   $('titleOverlay').classList.remove('hidden');
   $('missionBox').classList.remove('open');
   applyTitleVariant();
@@ -418,9 +421,21 @@ renderWallet(true);
 maybeGift();
 $('giftOverlay').addEventListener('pointerdown', e => e.stopPropagation());
 $('giftOverlay').addEventListener('click', e => e.stopPropagation());
+$('rivalCard').addEventListener('pointerdown', e => e.stopPropagation());
+$('rivalCard').addEventListener('click', e => { e.stopPropagation(); if(state === 'title') openRivals(); });
+$('rivalsOverlay').addEventListener('pointerdown', e => e.stopPropagation());
+$('rivalsOverlay').addEventListener('click', e => { e.stopPropagation(); if(e.target === $('rivalsOverlay')) closeRivals(); });
+$('rvClose').addEventListener('click', e => { e.stopPropagation(); closeRivals(); });
 /* how-to-play card: opens from the title, the pause screen and the result screen */
-function openHow(){ setFace($('howFace'), nextRival(best) || RIVALS[RIVALS.length - 1]); $('howOverlay').classList.remove('hidden'); }
-function closeHow(){ $('howOverlay').classList.add('hidden'); }
+function openHow(){
+  if(state === 'play') return;     // never over a live game: the clock would run behind the card
+  setFace($('howFace'), nextRival(best) || RIVALS[RIVALS.length - 1]);
+  $('howOverlay').classList.remove('hidden');
+}
+function closeHow(){
+  $('howOverlay').classList.add('hidden');
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();   // so Enter does not re-open it
+}
 $('howOverlay').addEventListener('pointerdown', e => e.stopPropagation());
 $('howOverlay').addEventListener('click', e => { e.stopPropagation(); if(e.target === $('howOverlay')) closeHow(); });
 $('howClose').addEventListener('click', e => { e.stopPropagation(); closeHow(); });
@@ -474,3 +489,6 @@ function frame(now){
   updateHUD();
 }
 requestAnimationFrame(frame);
+
+/* paint every rival's face once, shortly after boot, so none has to be drawn in the middle of a game */
+setTimeout(() => { try{ if(state === 'title') RIVALS.forEach(rivalFace); }catch(e){} }, 600);

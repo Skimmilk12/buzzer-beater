@@ -225,6 +225,7 @@ function sideBeaten(rv){
 function timeGainFx(n){
   const el = $('timeGain');
   if(!el) return;
+  if(!(n > 0)){ el.classList.remove('pop'); return; }   // clock already full: nothing was added
   el.textContent = '+' + n + ' SEC';
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
 }

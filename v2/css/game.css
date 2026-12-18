@@ -610,6 +610,39 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 #pauseOverlay #howBtn2{ pointer-events:auto; }
 
 /* portrait: the goal box sits under the level row, and toasts under the goal box */
-#stage.portrait .bestCell{ top:calc(14.2*var(--u) + env(safe-area-inset-top, 0px)); }
-#stage.portrait #toasts{ top:calc(23*var(--u) + env(safe-area-inset-top, 0px)); }
+#stage.portrait .bestCell{ top:calc(17.6*var(--u) + env(safe-area-inset-top, 0px)); }
+#stage.portrait #toasts{ top:calc(26.4*var(--u) + env(safe-area-inset-top, 0px)); }
 #qTop{ max-width:88cqw; line-height:1.3; }
+
+/* missions: the closed box names the next mission */
+#missionHead b{ font-weight:normal; color:var(--cream); }
+#rivalCard{ pointer-events:auto; cursor:pointer; }
+#rivalCard:hover{ background:var(--plum); }
+
+/* the rivals ladder */
+#rivalsOverlay{ z-index:74; background:rgba(29,18,51,0.9); }
+.rvCard{ width:min(calc(118*var(--u)), 94cqw); }
+.rvLead{ font-size:max(calc(1.7*var(--u)), 9px); color:#4a3a6e; text-align:center; line-height:1.4; }
+#rvList{ display:grid; grid-template-columns:1fr 1fr; grid-auto-flow:column; grid-template-rows:repeat(5, auto); gap:calc(0.9*var(--u)) calc(2*var(--u)); }
+.rvRow{ display:grid; grid-template-columns:auto 1fr auto auto; grid-template-areas:'f n s u' 'f p s u'; column-gap:calc(1.2*var(--u)); align-items:center; text-align:left;
+  background:#1d123312; border:calc(0.4*var(--u)) solid transparent; border-radius:calc(2*var(--u)); padding:calc(0.7*var(--u)) calc(1.4*var(--u)) calc(0.6*var(--u)) calc(0.9*var(--u)); }
+.rvRow i{ grid-area:f; width:calc(5*var(--u)); height:calc(5*var(--u)); border-radius:50%; border:calc(0.4*var(--u)) solid var(--ink); }
+.rvRow b{ grid-area:n; font-weight:normal; color:var(--ink); font-size:max(calc(2*var(--u)), 9px); line-height:1.1; white-space:nowrap; }
+.rvRow em{ grid-area:p; font-style:normal; color:#5b4a80; font-size:max(calc(1.4*var(--u)), 8px); line-height:1.1; white-space:nowrap; }
+.rvRow em.big{ color:#0c8f93; }
+.rvRow .sc{ grid-area:s; color:var(--ink); font-size:calc(3*var(--u)); line-height:1; }
+.rvRow u{ grid-area:u; text-decoration:none; min-width:calc(5.4*var(--u)); text-align:center; color:#0c8f93; font-size:max(calc(1.5*var(--u)), 8px); line-height:1; }
+.rvRow.done{ opacity:.62; }
+.rvRow.done u{ font-size:calc(2.6*var(--u)); }
+.rvRow.next{ background:var(--sun); border-color:var(--ink); box-shadow:0 calc(0.6*var(--u)) 0 var(--ink); }
+.rvRow.next u{ color:var(--ink); }
+.rvRow.next em, .rvRow.next em.big{ color:var(--ink); }
+#rvClose{ align-self:center; font-family:inherit; cursor:pointer; font-size:calc(2.6*var(--u)); color:var(--ink); background:var(--teal);
+  border:calc(0.6*var(--u)) solid var(--ink); border-radius:calc(2.6*var(--u)); box-shadow:0 calc(0.9*var(--u)) 0 var(--ink);
+  padding:calc(1*var(--u)) calc(3.6*var(--u)) calc(0.8*var(--u)); }
+#stage.portrait #rvList{ grid-template-columns:1fr; grid-auto-flow:row; grid-template-rows:none; gap:calc(0.6*var(--u)); }
+#stage.portrait .rvRow i{ width:calc(4*var(--u)); height:calc(4*var(--u)); }
+#stage.portrait .rvRow{ padding:calc(0.45*var(--u)) calc(1.2*var(--u)) calc(0.4*var(--u)) calc(0.8*var(--u)); }
+
+/* a hidden screen is never a tap target, whatever its buttons say for themselves */
+.overlay.hidden, .overlay.hidden *{ pointer-events:none !important; }

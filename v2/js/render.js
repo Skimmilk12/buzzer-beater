@@ -211,6 +211,13 @@ function drawHoopAt(hx, hy, opts){
   ctx.beginPath(); ctx.arc(hx - RIM_R, ry, 5.6, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = rimCol;
   ctx.beginPath(); ctx.arc(hx - RIM_R, ry, 3.4, 0, Math.PI*2); ctx.fill();
+  // a gold hoop wears its prize under the net for as long as it is up
+  if(golden){
+    ctx.font = '11px Bungee, "Arial Black", sans-serif'; ctx.textAlign = 'center';
+    const gw = ctx.measureText('DOUBLE POINTS').width + 16, gy = hy + 62;
+    ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect(hx - gw/2, gy - 10, gw, 19, 9.5); ctx.fill();
+    ctx.fillStyle = '#ffc93c'; ctx.fillText('DOUBLE POINTS', hx, gy + 3.6);
+  }
   ctx.restore();
 }
 
@@ -526,6 +533,13 @@ function drawMeter(){
     ctx.beginPath(); ctx.moveTo(mx + mW + 4, cy); ctx.lineTo(mx + mW + 17, cy - 8.5); ctx.lineTo(mx + mW + 17, cy + 8.5); ctx.fill();
     ctx.fillStyle = bd.col;
     ctx.beginPath(); ctx.moveTo(mx + mW + 8, cy); ctx.lineTo(mx + mW + 15, cy - 4.6); ctx.lineTo(mx + mW + 15, cy + 4.6); ctx.fill();
+    if(hoop2){
+      // two hoops, two bands: label each with what it pays
+      const lbl = (tgtX(bd.tg) - LX > L.deepD) ? '3' : '2';
+      ctx.font = '13px Bungee, "Arial Black", sans-serif'; ctx.textAlign = 'left'; ctx.lineJoin = 'round';
+      ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(lbl, mx + mW + 20, cy + 5);
+      ctx.fillStyle = bd.col; ctx.fillText(lbl, mx + mW + 20, cy + 5);
+    }
   }
   // warm-up: the band calls itself out
   if(tut){
@@ -772,7 +786,7 @@ function draw(){
   drawFlyers(state === 'pause' ? 0 : rdt);
   if(replaying){
     ctx.globalAlpha = 0.9;
-    label('▶ ' + bestShot.label, W/2, H*(LMODE === 'port' ? 0.075 : 0.085), 15, CREAM);
+    label('▶ REPLAY · ' + bestShot.label, W/2, H*(LMODE === 'port' ? 0.075 : 0.085), 15, CREAM);
     ctx.globalAlpha = 1;
   }
 
@@ -800,7 +814,7 @@ function draw(){
   // popups: announcements live on the screen, score pops ride the world
   ctx.textAlign = 'center';
   // where the centred announcements sit this frame, so hoop-side tags can step out from under them
-  const annRects = [];
+  const annRects = state === 'play' ? hudRects().slice() : [];
   for(const p of popups){
     if(!p.scr) continue;
     ctx.font = p.size + 'px Bungee, "Arial Black", sans-serif';
@@ -818,7 +832,7 @@ function draw(){
     let py = (p.scr ? p.y : w2sY(p.y)) - t*46;
     if(!p.scr){
       // step down past anything already placed, then claim the spot so the next tag avoids it too
-      for(let guard = 0; guard < 4; guard++){
+      for(let guard = 0; guard < 7; guard++){
         const r = annRects.find(r => px + hw > r[0] && px - hw < r[1] && py + size*0.3 > r[2] && py - size*0.8 < r[3]);
         if(!r) break;
         py = r[3] + size*0.8 + 4;

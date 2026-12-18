@@ -120,12 +120,12 @@ const SKINS = {
   prism:  { name:'PRISM',   c:['#ffffff','#e0e0e0','#9a9aa8'], seam:'rgba(40,40,40,0.6)',    trail:'PRISM' },
 };
 const BADGES = [
-  { id:'splash',  icon:'💦', name:'SPLASH ARTIST',  desc:'8 swishes in one run' },
+  { id:'splash',  icon:'💦', name:'SPLASH ARTIST',  desc:'8 swishes in one game' },
   { id:'gold',    icon:'🚨', name:'CLUTCH GENE',    desc:'hit a buzzer beater' },
-  { id:'inferno', icon:'🔥', name:'EN FUEGO',       desc:'reach a 5 streak' },
-  { id:'galaxy',  icon:'🌌', name:'CENTURY CLUB',   desc:'score 100 in a run' },
-  { id:'eight',   icon:'🎱', name:'DOUBLE OT',      desc:'2 buzzer beaters in one run' },
-  { id:'prism',   icon:'👑', name:'ROOFTOP LEGEND', desc:'score 300 in a run' },
+  { id:'inferno', icon:'🔥', name:'EN FUEGO',       desc:'make 5 in a row' },
+  { id:'galaxy',  icon:'🌌', name:'CENTURY CLUB',   desc:'score 100 in one game' },
+  { id:'eight',   icon:'🎱', name:'DOUBLE OT',      desc:'2 buzzer beaters in one game' },
+  { id:'prism',   icon:'👑', name:'ROOFTOP LEGEND', desc:'score 300 in one game' },
 ];
 let unlocked = new Set(), skin = 'default';
 try{
@@ -192,14 +192,14 @@ function bumpDailyStreak(day){
 
 /* three rotating daily missions — same three for every player on Earth */
 const MISSION_POOL = [
-  { id:'swish6',  txt:'Swish 6 in one run',        check: s => s.swishes >= 6 },
-  { id:'bank2',   txt:'Bank 2 shots in one run',   check: s => s.banks >= 2 },
+  { id:'swish6',  txt:'Swish 6 times in one game', check: s => s.swishes >= 6 },
+  { id:'bank2',   txt:'Bank 2 shots in one game',  check: s => s.banks >= 2 },
   { id:'bb1',     txt:'Hit a buzzer beater',       check: s => s.bbCount >= 1 },
-  { id:'score80', txt:'Score 80 in a run',         check: s => s.score >= 80 },
-  { id:'streak6', txt:'Run a 6 streak',            check: s => s.bestStreak >= 6 },
-  { id:'three4',  txt:'Make 4 threes in one run',  check: s => s.threes >= 4 },
+  { id:'score80', txt:'Score 80 in one game',      check: s => s.score >= 80 },
+  { id:'streak6', txt:'Make 6 in a row',           check: s => s.bestStreak >= 6 },
+  { id:'three4',  txt:'Make 4 three-pointers',     check: s => s.threes >= 4 },
   { id:'q3',      txt:'Reach level 3',                 check: s => s.quarter >= 3 },
-  { id:'gold1',   txt:'Cash a golden hoop',        check: s => s.goldens >= 1 },
+  { id:'gold1',   txt:'Score on a gold hoop',      check: s => s.goldens >= 1 },
 ];
 function todaysMissions(day){
   const r = mulberry32(hashSeed('missions-' + (day || dailyKey())));
@@ -224,7 +224,7 @@ function checkMissions(day){
         localStorage.setItem('bbMissions-' + k, JSON.stringify([...missionsDone]));
         localStorage.setItem('bbStars', String(stars));
       }catch(e){}
-      addToast('⭐ MISSION — ' + m.txt, '+' + MISSION_COINS + ' coins');
+      addToast('MISSION DONE: ' + m.txt, '+' + MISSION_COINS + ' coins');
     }
   }
   renderMissions();
@@ -241,8 +241,11 @@ function renderMissions(){
     row.textContent = (missionsDone.has(m.id) ? '✓ ' : '○ ') + m.txt;
     el.appendChild(row);
   }
-  $('missionCount').textContent = done + '/' + ms.length;
-  $('starCount').textContent = stars > 0 ? '· ⭐ ' + stars : '';
+  // the closed box names the next thing to do and what it pays
+  const next = ms.find(m => !missionsDone.has(m.id));
+  $('missionTitle').textContent = next ? 'MISSION: ' + next.txt.toUpperCase() : "TODAY'S MISSIONS ALL DONE";
+  $('missionCount').textContent = next ? done + '/' + ms.length + ' · +' + MISSION_COINS + ' COINS EACH' : '✓';
+  $('starCount').textContent = '';
 }
 
 function award(id){
@@ -321,8 +324,8 @@ function moveHoop(){
   wind = activeMods.includes('WIND') ? (u6 < 0.5 ? -1 : 1)*(45 + ((u6*7) % 1)*70) : 0;
   goldenHoop = !hoop2 && streak > 0 && streak % 4 === 0;   // heat check: every 4th straight make
   if(goldenHoop){
-    popup('GOLD HOOP', hoop.tx, hoop.try-84, '#ffd23f', 30);
-    popup('DOUBLE POINTS', hoop.tx, hoop.try-60, '#fff3df', 16);
+    // one centred line; the hoop itself wears a DOUBLE POINTS tag for as long as it is up
+    popup('GOLD HOOP!', W/2, H*0.28, '#ffd23f', 28, true);
     [880, 1108.73, 1318.51].forEach((f, i) =>
       setTimeout(() => { if(AudioFX.ctx && !AudioFX.muted) AudioFX.beep(f, 0.08, 'triangle', 0.05); }, i*60));
   }
@@ -464,6 +467,8 @@ function popup(text, x, y, color, size, screen){
   // v2: centred announcements stay in screen space; everything else rides the camera
   const scr = screen === undefined ? Math.abs(x - W/2) < 1 : !!screen;
   if(scr){
+    // while the announcement card is up, centred lines sit under it (looks only)
+    if(performance.now() < bannerUntil && y < H*0.47) y = H*0.47;
     // centred announcements stack instead of printing over each other
     for(let guard=0; guard<4; guard++){
       // text hangs from its baseline: a line occupies roughly [y - 0.8*size, y + 0.25*size]
@@ -481,6 +486,7 @@ function shake(mag){ shakeMag = Math.max(shakeMag, mag); shakeT = 0.35; }
 function startGame(m){
   clearTimeout(unlockTimer); $('unlockOverlay').classList.add('hidden');
   $('giftOverlay').classList.add('hidden');
+  $('howOverlay').classList.add('hidden'); $('rivalsOverlay').classList.add('hidden');
   tallyRun++;                       // stop the last result screen's count-up and its ticks
   if(m) mode = m;
   const lm = pickLayoutMode();
@@ -536,7 +542,7 @@ function shareText(){
   const [g, name] = gradeFor(score);
   // spoiler-free run story, Wordle-style: quarters survived, fire, sirens
   const qReached = Math.max(1, Math.floor(makes/6) + 1);
-  const story = '🟧'.repeat(Math.min(qReached - 1, 8)) + '🟥 Q' + qReached
+  const story = '🟧'.repeat(Math.min(qReached - 1, 8)) + '🟥 Level ' + qReached
     + (bestStreak >= 3 ? ' · 🔥' + bestStreak : '')
     + (bbCount > 0 ? ' · ' + '🚨'.repeat(Math.min(bbCount, 5)) : '');
   const lines = [
@@ -583,14 +589,12 @@ function endGame(){
     if(isRecord){
       bestDaily = score;
       try{ localStorage.setItem('bbDaily-' + runDailyKey, String(bestDaily)); }catch(e){}
-      bestEl.textContent = bestDaily;
     }
   } else {
     isRecord = score > best;
     if(isRecord){
       best = score;
       try{ localStorage.setItem('buzzerBeaterHigh', String(best)); }catch(e){}
-      bestEl.textContent = best;
     }
   }
   if(isRecord && score > 0){
@@ -621,7 +625,7 @@ function endGame(){
   $('finalLabelEl').textContent = mode === 'daily' ? 'DAILY · ' + dailyLabel() : "TIME'S UP · FINAL SCORE";
   $('finalScoreEl').textContent = '0';
   $('newRecord').style.display = isRecord && score>0 ? 'block' : 'none';
-  $('newRecord').textContent = mode === 'daily' ? "★ TODAY'S BEST ★" : '★ NEW SEASON HIGH ★';
+  $('newRecord').textContent = mode === 'daily' ? "★ TODAY'S BEST ★" : '★ NEW BEST SCORE ★';
   $('stFg').textContent = makes + '/' + attempts;
   $('stSw').textContent = swishes;
   $('stRun').textContent = bestStreak;
@@ -730,6 +734,7 @@ function resolveShot(made, swish, bank, tg, b){
     if(wasGolden){ pts *= 2; goldens++; }
     if(deep) threes++;
     score += pts;
+    const clockWas = clock;
     if(!tut){
       clock = Math.min(MAX_CLOCK, clock + tBonus);
       // tie the "+Ns" pop to the clock itself: restart the flash on the time bar
@@ -740,7 +745,8 @@ function resolveShot(made, swish, bank, tg, b){
     const chasing = mode === 'daily' ? bestDaily : best;
     if(!pbCrossed && chasing > 0 && score > chasing){
       pbCrossed = true;
-      if(!levelUp) popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);
+      if(levelUp) bannerNote = 'NEW BEST';
+      else popup('NEW BEST — KEEP GOING', W/2, H*0.25, '#ffd23f', 26, true);
       AudioFX.swell(0.18);
     }
     const rv = rivalCrossed(score - pts, score);
@@ -760,7 +766,7 @@ function resolveShot(made, swish, bank, tg, b){
     }
     // one readable line per basket: the points, and underneath the reasons they are what they are
     popup('+'+pts, hx, hy-46, wasGolden ? '#ffd23f' : '#ffb000', 34);
-    if(!tut) timeGainFx(tBonus);       // seconds are shown on the time bar itself, not next to the points
+    if(!tut) timeGainFx(Math.round(clock - clockWas));       // seconds are shown on the time bar itself, not next to the points
     const tags = [];
     if(perfect) tags.push('PERFECT'); else if(swish) tags.push('SWISH');
     if(bank) tags.push('BANK SHOT');
@@ -891,7 +897,27 @@ function startQuarter(){
   AudioFX.swell(0.16);
 }
 
+/* Floating score text must never hide under the scoreboard or the announcement card.
+   These are the boxes it has to step around, in canvas units; looks only, re-read twice a second. */
+let bannerUntil = 0, hudBoxes = [], hudBoxesAt = -1e9;
+function hudRects(){
+  const now = performance.now();
+  if(now - hudBoxesAt < 500) return hudBoxes;
+  hudBoxesAt = now; hudBoxes = [];
+  try{
+    const sr = stage.getBoundingClientRect();
+    if(!(sr.width > 0)) return hudBoxes;
+    const add = (r, pad) => { if(r && r.width > 0) hudBoxes.push([(r.left - sr.left)/sr.width*W - pad, (r.right - sr.left)/sr.width*W + pad, (r.top - sr.top)/sr.height*H - pad, (r.bottom - sr.top)/sr.height*H + pad]); };
+    for(const sel of ['.scoreCell', '.clockCell', '#goalCell', '#trayBtn']){ const e = document.querySelector(sel); if(e) add(e.getBoundingClientRect(), 4); }
+    if(now < bannerUntil) for(const id of ['qTop', 'qTitle', 'qSub']){
+      const e = $(id); if(!e || !e.firstChild) continue;
+      const rg = document.createRange(); rg.selectNodeContents(e); add(rg.getBoundingClientRect(), 10);
+    }
+  }catch(e){}
+  return hudBoxes;
+}
 function showBanner(title, sub, top, vs){
+  bannerUntil = performance.now() + 2300; hudBoxesAt = -1e9;
   const el = $('qBanner');
   el.classList.toggle('vs', !!vs);
   $('qTop').textContent = top || '';

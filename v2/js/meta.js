@@ -195,7 +195,7 @@ let lastPayout = null;
 function settleRun(prevBest){
   const parts = [];
   let gain = runCoins;
-  parts.push(['RUN', gain]);
+  parts.push(['THIS GAME', gain]);
   const today = dailyKey();
   if(gain > 0 && lastPlayDay < today){     // '<' so a clock set backwards cannot pay the bonus twice
     parts.push(['FIRST GAME TODAY ×2', gain]);
@@ -301,7 +301,7 @@ function renderRivalCard(){
     setFace($('rvDot'), null);
     $('rvSay').textContent = '';
   } else {
-    $('rvTag').textContent = 'RIVAL ' + (n + 1) + ' OF ' + RIVALS.length;
+    $('rvTag').textContent = 'RIVAL ' + (n + 1) + ' OF ' + RIVALS.length + ' · SEE ALL ▸';
     $('rvName').textContent = nx.name;
     $('rvScore').textContent = nx.score;
     $('rvPrize').textContent = 'to beat · wins ' + (nx.court ? COURTS[nx.court].name : nx.kit ? KITS[nx.kit].name : RIVAL_BONUS + ' coins');
@@ -510,7 +510,13 @@ function collectGift(){
 /* run intro: name the rival once whenever the target changes */
 let vsShownFor = '';
 function vsIntro(){
-  if(mode !== 'classic' || tut) return;
+  if(tut) return;
+  if(mode === 'daily'){
+    // say what the daily is, every time: it is the one mode a player cannot guess
+    showBanner('DAILY CHALLENGE', bestDaily > 0 ? 'same hoops as before — beat your ' + bestDaily : 'everyone in the world gets the same hoops today', dailyLabel());
+    return;
+  }
+  if(mode !== 'classic') return;
   const nx = nextRival(best);
   if(!nx || vsShownFor === nx.id) return;
   vsShownFor = nx.id;
@@ -521,7 +527,7 @@ function vsIntro(){
 
 /* ── the reward moment: a new court or the champion outfit gets its own card ─ */
 function modalOpen(){
-  return ['saveOverlay','lockerOverlay','giftOverlay','unlockOverlay','howOverlay'].some(id => { const e = $(id); return !!e && !e.classList.contains('hidden'); });
+  return ['saveOverlay','lockerOverlay','giftOverlay','unlockOverlay','howOverlay','rivalsOverlay'].some(id => { const e = $(id); return !!e && !e.classList.contains('hidden'); });
 }
 function courtPicture(pic, id){
   const b = pic.getContext('2d'), P = (COURTS[id] || COURTS.rooftop).paint;
@@ -571,4 +577,32 @@ function closeUnlock(go){
   ov.classList.add('hidden');
   if(ov.dataset.kit && go) setKit(ov.dataset.kit);
   if(go && state === 'over' && !Portal.adActive) startGame();
+}
+
+/* ── the whole ladder on one card: who is beaten, who is next, what each one gives ─ */
+function openRivals(){
+  const list = $('rvList'), nx = nextRival(best);
+  list.innerHTML = '';
+  $('rvLead').textContent = nx
+    ? 'Beat a rival by reaching their score in one game. Your best so far: ' + best + '.'
+    : 'Every rival beaten. Your best: ' + best + '.';
+  for(const r of RIVALS){
+    const row = document.createElement('div');
+    const done = best >= r.score;
+    row.className = 'rvRow' + (done ? ' done' : r === nx ? ' next' : '');
+    const f = document.createElement('i'); setFace(f, r);
+    const nm = document.createElement('b'); nm.textContent = r.name;
+    const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = r.score;
+    const pz = document.createElement('em');
+    pz.textContent = r.court ? COURTS[r.court].name + ' court' : r.kit ? KITS[r.kit].name + ' outfit' : '+' + RIVAL_BONUS + ' coins';
+    if(r.court || r.kit) pz.className = 'big';
+    const stt = document.createElement('u'); stt.textContent = done ? '✓' : r === nx ? 'NEXT' : '';
+    row.appendChild(f); row.appendChild(nm); row.appendChild(sc); row.appendChild(pz); row.appendChild(stt);
+    list.appendChild(row);
+  }
+  $('rivalsOverlay').classList.remove('hidden');
+}
+function closeRivals(){
+  $('rivalsOverlay').classList.add('hidden');
+  if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
