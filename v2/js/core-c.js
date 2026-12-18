@@ -171,6 +171,14 @@ window.addEventListener('keydown', e => {
     if(!e.repeat) startGodDemo();   // localhost-only inside; no-op in production
   } else if(e.code === 'KeyP'){
     if(!e.repeat && !modalOpen()) togglePause();
+  } else if(e.code === 'Escape'){
+    // Escape backs out of whatever card is open; during a game it pauses
+    if(e.repeat) return;
+    if(!$('howOverlay').classList.contains('hidden')) closeHow();
+    else if(!$('rivalsOverlay').classList.contains('hidden')) closeRivals();
+    else if(!$('lockerOverlay').classList.contains('hidden')) closeLocker();
+    else if(!$('unlockOverlay').classList.contains('hidden')) closeUnlock(false);
+    else if(!modalOpen() && (state === 'play' || state === 'pause') && !document.fullscreenElement) togglePause();
   } else if(e.code === 'KeyR' && state === 'over'){
     if(!modalOpen() &&
        !Portal.adActive &&

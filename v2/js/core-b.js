@@ -246,7 +246,6 @@ function renderMissions(){
   const next = ms.find(m => !missionsDone.has(m.id));
   $('missionTitle').textContent = next ? 'MISSION: ' + next.txt.toUpperCase() : "TODAY'S MISSIONS ALL DONE";
   $('missionCount').textContent = next ? done + '/' + ms.length + ' · +' + MISSION_COINS + ' COINS EACH' : '✓';
-  $('starCount').textContent = '';
 }
 
 function award(id){
