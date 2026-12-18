@@ -191,19 +191,20 @@ const STREET = {
     b.fillStyle = '#4b437a'; b.fillRect(-20, FLOOR - bh, bw + 24, 8);
     b.save(); b.beginPath(); b.rect(-20, FLOOR - bh + 8, bw + 20, bh); b.clip();
     b.lineCap = 'round'; b.lineJoin = 'round';
-    const tag = (col, w) => {                              // one fat squiggle of spray paint
+    const tag = (col, w) => {                              // a spray-painted crown: sharp points, flat base
       b.strokeStyle = col; b.lineWidth = w;
+      const X = f => bw*f, Y = f => FLOOR - bh*f;
       b.beginPath();
-      b.moveTo(bw*0.10, FLOOR - bh*0.36);
-      b.quadraticCurveTo(bw*0.30, FLOOR - bh*0.86, bw*0.44, FLOOR - bh*0.46);
-      b.quadraticCurveTo(bw*0.56, FLOOR - bh*0.14, bw*0.68, FLOOR - bh*0.56);
-      b.quadraticCurveTo(bw*0.78, FLOOR - bh*0.82, bw*0.92, FLOOR - bh*0.42);
+      b.moveTo(X(0.14), Y(0.34)); b.lineTo(X(0.10), Y(0.74)); b.lineTo(X(0.32), Y(0.52));
+      b.lineTo(X(0.50), Y(0.84)); b.lineTo(X(0.68), Y(0.52)); b.lineTo(X(0.90), Y(0.74));
+      b.lineTo(X(0.86), Y(0.34)); b.closePath();
       b.stroke();
     };
-    tag('#1d1233', 15); tag('#ffc93c', 9);
+    tag('#1d1233', 14); tag('#ff5d5d', 8);
     b.fillStyle = '#7af0e4';
-    b.beginPath(); b.arc(bw*0.26, FLOOR - bh*0.22, 7, 0, Math.PI*2); b.fill();
-    b.beginPath(); b.arc(bw*0.74, FLOOR - bh*0.2, 5, 0, Math.PI*2); b.fill();
+    b.beginPath(); b.arc(bw*0.30, FLOOR - bh*0.18, 6, 0, Math.PI*2); b.fill();
+    b.beginPath(); b.arc(bw*0.50, FLOOR - bh*0.16, 7, 0, Math.PI*2); b.fill();
+    b.beginPath(); b.arc(bw*0.70, FLOOR - bh*0.18, 6, 0, Math.PI*2); b.fill();
     b.restore();
     // the cage: tall chain-link all the way round
     const fTop = FLOOR - (port ? 190 : 150);

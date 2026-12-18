@@ -653,3 +653,8 @@ canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
 /* the title hint breaks between phrases, never mid-phrase */
 .howto .nw{ white-space:nowrap; }
 .howto{ text-wrap:balance; }
+
+/* thin buttons get a finger-sized tap area without looking any bigger */
+.linkBtn, #missionBox{ position:relative; }
+.linkBtn::after{ content:''; position:absolute; inset:calc(-1.5*var(--u)); }
+#missionBox::after{ content:''; position:absolute; inset:calc(-0.9*var(--u)) 0; }
