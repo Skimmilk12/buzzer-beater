@@ -24,7 +24,7 @@
 </head>
 <body>
 <div id="stage">
-  <canvas id="cv"></canvas>
+  <canvas id="cv" role="img" aria-label="Basketball court. Hold anywhere to charge the shot, let go to shoot."></canvas>
   <div id="fxVignette"></div>
 
   <div id="hud">
@@ -45,12 +45,12 @@
   <div id="toasts"></div>
   <div id="fingerHint"><i>👆</i><span id="coachTxt"></span></div>
   <button id="trayBtn" title="menu and pause" aria-label="menu and pause"><i></i><i></i><i></i></button>
-  <button id="muteBtn" title="mute (M)">🔊</button>
-  <button id="musicBtn" title="music (N)">🎵</button>
-  <button id="saveBtn" title="backup save data">💾</button>
-  <button id="fsBtn" title="fullscreen (F)">⛶</button>
+  <button id="muteBtn" title="mute (M)" aria-label="sound on or off">🔊</button>
+  <button id="musicBtn" title="music (N)" aria-label="music on or off">🎵</button>
+  <button id="saveBtn" title="backup save data" aria-label="back up your save">💾</button>
+  <button id="fsBtn" title="fullscreen (F)" aria-label="full screen">⛶</button>
 
-  <div class="overlay hidden" id="saveOverlay">
+  <div class="overlay hidden" id="saveOverlay" role="dialog" aria-label="back up your save">
     <div class="pauseTxt">SAVE DATA</div>
     <div class="howto" style="max-width:64cqw">
       COPY this code somewhere safe to back up your badges &amp; bests.<br>
@@ -87,7 +87,7 @@
     <div class="cta" id="firstCta" style="display:none">TAP ANYWHERE TO PLAY</div>
   </div>
 
-  <div class="overlay hidden" id="giftOverlay">
+  <div class="overlay hidden" id="giftOverlay" role="dialog" aria-label="daily gift">
     <div class="giftCard">
       <div class="giftHead">DAILY GIFT</div>
       <div id="giftDay">DAY 1</div>
@@ -96,7 +96,7 @@
       <div id="giftNext"></div>
     </div>
   </div>
-  <div class="overlay hidden" id="unlockOverlay">
+  <div class="overlay hidden" id="unlockOverlay" role="dialog" aria-label="new court unlocked">
     <div class="giftCard unlockCard">
       <div class="giftHead" id="ulHead">NEW COURT</div>
       <canvas id="ulPic" width="480" height="270"></canvas>
@@ -106,7 +106,7 @@
       <button id="ulBtn">PLAY ON IT</button>
     </div>
   </div>
-  <div class="overlay hidden" id="lockerOverlay">
+  <div class="overlay hidden" id="lockerOverlay" role="dialog" aria-label="locker">
     <div class="pauseTxt">LOCKER</div>
     <div id="lockerTabs">
       <button class="tabBtn" id="tab_looks">PLAYER</button>
@@ -160,7 +160,7 @@
     <div class="cta">TAP TO KEEP PLAYING</div>
     <button class="chipBtn" id="howBtn2">HOW TO PLAY</button>
   </div>
-  <div class="overlay hidden" id="rivalsOverlay">
+  <div class="overlay hidden" id="rivalsOverlay" role="dialog" aria-label="the rivals">
     <div class="howCard rvCard">
       <div class="howHead">THE RIVALS</div>
       <div class="rvLead" id="rvLead"></div>
@@ -168,7 +168,7 @@
       <button id="rvClose">BACK</button>
     </div>
   </div>
-  <div class="overlay hidden" id="howOverlay">
+  <div class="overlay hidden" id="howOverlay" role="dialog" aria-label="how to play">
     <div class="howCard">
       <div class="howHead">HOW TO PLAY</div>
       <div class="howRow"><i class="hi hiMeter"><b></b></i><p><b>SHOOT</b>Hold to fill the power meter. Let go inside the <u>teal band</u> and the shot always goes in. The white middle is a PERFECT.</p></div>
